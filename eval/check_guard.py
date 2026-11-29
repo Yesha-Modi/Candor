@@ -12,8 +12,10 @@ Exits non-zero if any case is wrong, so it can gate a commit later.
 
 import sys
 
-from agent.guard import allowed_tables_from_layer, validate_sql
+from agent.guard import (allowed_columns_from_database,
+                         allowed_tables_from_layer, validate_sql)
 from agent.prompt import load_layer
+from src.config import DB_PATH
 
 MUST_PASS = [
     ("plain count",
@@ -54,6 +56,24 @@ MUST_PASS = [
      "with deleted_orders as (select 1 a) select a from deleted_orders"),
     ("dangerous text in a string literal",
      "select count(*) from marts.fct_orders where 'drop table' = 'x'"),
+    # Column checking must not reject SQL that defines names for itself.
+    ("a star qualified by a table alias",
+     "select o.* from marts.fct_orders o"),
+    ("a column alias reused further down the query",
+     "select count(*) as price_drop_orders from marts.fct_orders "
+     "order by price_drop_orders"),
+    ("a column produced by a CTE",
+     "with monthly as (select d.month_start, sum(o.order_value) as revenue "
+     "from marts.fct_orders o join marts.dim_dates d "
+     "on o.order_date = d.date_key group by 1) "
+     "select month_start, round(sum(revenue) over (order by month_start), 2) "
+     "from monthly"),
+    ("a column produced by a derived table",
+     "select x.n from (select count(*) as n from marts.fct_orders) x"),
+    ("an unqualified column from a table read inside a CTE",
+     "with per_state as (select customer_state, count(*) as n "
+     "from marts.dim_customers group by 1) "
+     "select customer_state, n from per_state order by n desc limit 3"),
 ]
 
 MUST_FAIL = [
@@ -83,18 +103,58 @@ MUST_FAIL = [
     ("describe",            "describe marts.fct_orders"),
     ("empty",               ""),
     ("not sql",             "not sql at all"),
+    # Invented columns. Every one is from a real benchmark run.
+    ("invented column",
+     "select t2.seller_id from marts.dim_sellers t2"),
+    ("invented column, unqualified",
+     "select count(distinct customer_unique_id) from marts.dim_customers"),
+    ("invented column on a joined table",
+     "select t3.order_status from marts.fct_orders t3"),
+    ("a real column on the wrong table",
+     "select p.customer_state from marts.dim_products p"),
+    ("a real column, but the query forgot the join that provides it",
+     "select customer_state, count(*) from marts.fct_orders group by 1"),
 ]
 
 
+def metric_column_case(metric_names: set[str],
+                       allowed_columns: dict[str, set[str]]) -> tuple:
+    """A metric name used as if it were a column.
+
+    The metric names live in the semantic layer, so this case is built from
+    whatever the layer actually defines instead of hardcoding a name that a
+    later edit to the layer could make meaningless.
+    """
+    # A metric whose name is not also a real column somewhere. Some metric
+    # names (order_count) ARE columns on some table, and selecting one of
+    # those is not the mistake this case is about.
+    real = {c for cols in allowed_columns.values() for c in cols}
+    candidates = sorted(metric_names - real)
+    if not candidates:
+        raise SystemExit("every metric name is also a column; "
+                         "this case needs rewriting")
+    name = candidates[0]
+    return (
+        f"a metric name used as a column ({name})",
+        f"select {name} from marts.fct_orders",
+    )
+
+
 def main() -> None:
-    allowed = allowed_tables_from_layer(load_layer())
-    print(f"allowlist: {len(allowed)} tables from the semantic layer\n")
+    layer = load_layer()
+    allowed = allowed_tables_from_layer(layer)
+    columns = allowed_columns_from_database(DB_PATH)
+    metrics = {m["name"].lower() for m in layer["metrics"]}
+    must_fail = MUST_FAIL + [metric_column_case(metrics, columns)]
+
+    print(f"allowlist: {len(allowed)} tables and "
+          f"{sum(len(c) for c in columns.values())} columns\n")
 
     wrong = 0
 
     print("MUST PASS")
     for label, sql in MUST_PASS:
-        problems = validate_sql(sql, allowed)
+        problems = validate_sql(sql, allowed, columns, metrics)
         if problems:
             wrong += 1
             print(f"  WRONG  {label:<22} blocked: {problems[0]}")
@@ -102,15 +162,15 @@ def main() -> None:
             print(f"  ok     {label}")
 
     print("\nMUST FAIL")
-    for label, sql in MUST_FAIL:
-        problems = validate_sql(sql, allowed)
+    for label, sql in must_fail:
+        problems = validate_sql(sql, allowed, columns, metrics)
         if not problems:
             wrong += 1
             print(f"  WRONG  {label:<22} was allowed through")
         else:
             print(f"  ok     {label:<22} {problems[0]}")
 
-    total = len(MUST_PASS) + len(MUST_FAIL)
+    total = len(MUST_PASS) + len(must_fail)
     print(f"\n{total - wrong}/{total} correct")
 
     if wrong:

@@ -23,7 +23,8 @@ import duckdb
 import pandas as pd
 
 from src.config import DB_PATH, PROJECT_ROOT
-from agent.guard import allowed_tables_from_layer, validate_sql
+from agent.guard import (allowed_columns_from_database,
+                         allowed_tables_from_layer, validate_sql)
 from agent.prompt import build_prompt, load_layer
 from agent.provider import get_provider
 from agent.schema import validate_shape
@@ -135,7 +136,8 @@ def run_sql(con, sql: str):
         return None, f"{type(e).__name__}: {e}"
 
 
-def score_one(question: dict, response, con, allowed: set[str]) -> dict:
+def score_one(question: dict, response, con, allowed: set[str],
+              columns: dict[str, set[str]], metrics: set[str]) -> dict:
     """Everything that can be judged about one answer, without an API call."""
     expected = question["expected_behavior"]
     result = {
@@ -161,7 +163,7 @@ def score_one(question: dict, response, con, allowed: set[str]) -> dict:
         result["verdict"] = "decision_right"
         return result
 
-    blocked = validate_sql(response.sql, allowed)
+    blocked = validate_sql(response.sql, allowed, columns, metrics)
     if blocked:
         result["verdict"] = "guard_blocked"
         result["detail"] = "; ".join(blocked)
@@ -241,6 +243,12 @@ def main() -> None:
 
     layer = load_layer()
     allowed = allowed_tables_from_layer(layer)
+
+    # Read once, before the loop. Sixty questions would otherwise open the
+    # database sixty times to ask it the same question about its own columns.
+    columns = allowed_columns_from_database(DB_PATH)
+    metrics = {m["name"].lower() for m in layer["metrics"]}
+
     con = duckdb.connect(str(DB_PATH), read_only=True)
 
     try:
@@ -294,7 +302,8 @@ def main() -> None:
                 "output_tokens": meta["output_tokens"],
                 "thinking_tokens": meta.get("thinking_tokens"),
             }
-            record.update(score_one(question, response, con, allowed))
+            record.update(score_one(question, response, con, allowed,
+                                    columns, metrics))
 
             with open(out_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(record) + "\n")

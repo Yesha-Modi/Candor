@@ -11,7 +11,8 @@ import duckdb
 import pandas as pd
 
 from src.config import DB_PATH
-from agent.guard import allowed_tables_from_layer, validate_sql
+from agent.guard import (allowed_columns_from_database,
+                         allowed_tables_from_layer, validate_sql)
 from agent.prompt import build_prompt, load_layer
 from agent.provider import get_provider
 from agent.schema import validate_shape
@@ -70,10 +71,15 @@ def main() -> None:
         # The guard runs before anything reaches the database, and there is no
         # flag to skip it. A safety check with an off switch is a safety check
         # someone eventually forgets to turn on.
-        blocked = validate_sql(response.sql, allowed_tables_from_layer(layer))
+        blocked = validate_sql(
+            response.sql,
+            allowed_tables_from_layer(layer),
+            allowed_columns_from_database(DB_PATH),
+            {m["name"].lower() for m in layer["metrics"]},
+        )
 
         if blocked:
-            print("BLOCKED BY GUARD — not executed:")
+            print("BLOCKED BY GUARD, not executed:")
             for b in blocked:
                 print(f"  - {b}")
         elif args.no_run:

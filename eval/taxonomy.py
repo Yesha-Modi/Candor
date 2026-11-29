@@ -133,6 +133,16 @@ def classify(record: dict, gold: dict | None, metric_names: set[str]) -> str:
         return f"wrong_decision_{record.get('expected')}_got_{record.get('decision')}"
 
     if verdict == "guard_blocked":
+        detail = record.get("detail", "")
+        # The guard now catches invented columns that the database used to
+        # catch. The failure is the same failure, so it keeps the same name:
+        # moving a check earlier must not rename what it finds, or the
+        # taxonomy would show a drop in one category and a rise in another
+        # where nothing about the model changed.
+        if "is a metric, not a column" in detail:
+            return "metric_used_as_column"
+        if "does not exist in" in detail or "is not a column of any table" in detail:
+            return "invented_column"
         return "guard_blocked"
 
     if verdict == "answer_error":

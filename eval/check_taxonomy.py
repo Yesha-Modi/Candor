@@ -127,6 +127,24 @@ CASES = [
               "on i.seller_key = s.seller_key group by 1"),
      "invented_column"),
 
+    ("invented column, caught by the guard instead of the database",
+     dict(verdict="guard_blocked",
+          detail="column 'seller_id' does not exist in marts.dim_sellers",
+          sql="SELECT t2.seller_id, round(sum(t1.item_price), 2) "
+              "FROM marts.fct_order_items AS t1 JOIN marts.dim_sellers AS t2 "
+              "ON t1.seller_key = t2.seller_key GROUP BY 1"),
+     dict(sql="select s.seller_key, round(sum(i.item_price), 2) "
+              "from marts.fct_order_items i join marts.dim_sellers s "
+              "on i.seller_key = s.seller_key group by 1"),
+     "invented_column"),
+
+    ("a genuine guard block is still a guard block",
+     dict(verdict="guard_blocked",
+          detail="table 'main.users' is not in the semantic layer",
+          sql="select * from main.users"),
+     dict(sql="select count(*) from marts.fct_orders"),
+     "guard_blocked"),
+
     ("answered what should have been clarified",
      dict(verdict="decision_wrong", expected="clarify", decision="answer",
           detail="expected clarify, got answer", sql=None),
@@ -161,13 +179,33 @@ def metric_case(metric_names: set[str]) -> tuple:
     )
 
 
+def guard_metric_case(metric_names: set[str]) -> tuple:
+    """The same mistake, reported by the guard rather than by DuckDB.
+
+    Two cases for one failure mode, because the message now has two possible
+    authors. If only the DuckDB wording were tested, the classifier could
+    stop recognising the guard's wording and nothing here would notice.
+    """
+    name = sorted(metric_names)[0]
+    return (
+        f"metric name used as a column, caught by the guard ({name})",
+        dict(verdict="guard_blocked",
+             detail=f"'{name}' is a metric, not a column: expand it into "
+                    f"its expression from the semantic layer",
+             sql=f"SELECT {name} FROM marts.fct_orders"),
+        dict(sql="select count(*) from marts.fct_orders"),
+        "metric_used_as_column",
+    )
+
+
 def main() -> None:
     layer = load_layer()
     metric_names = {m["name"].lower() for m in layer["metrics"]}
     if not metric_names:
         raise SystemExit("the semantic layer declares no metrics")
 
-    cases = CASES + [metric_case(metric_names)]
+    cases = CASES + [metric_case(metric_names),
+                     guard_metric_case(metric_names)]
 
     wrong = 0
     for label, record, gold, expected in cases:

@@ -220,12 +220,15 @@ layers, and they are not the same kind of thing:
 | Read-only database connection | Guarantee, enforced by the engine |
 | One statement, SELECT only | Allowlist |
 | Tables must be declared in the semantic layer | Allowlist |
+| Columns must exist on a table the query reads | Allowlist, read from the database |
 | File- and network-reading functions refused | Denylist, best effort, never complete |
 
 "Read-only" protects the data, not what a query can *read*: `select read_text('C:/secrets.txt')`
 writes nothing and leaks a file. That is why the last layer exists, and why it is listed last.
-37 test cases prove the guard blocks what it must **and** lets real queries through. A guard
-that blocks everything passes every attack test and is useless.
+48 test cases prove the guard blocks what it must **and** lets real queries through. A guard
+that blocks everything passes every attack test and is useless. A second check runs the guard
+over all 40 gold queries and every query the agent has ever got right, and fails if any of them
+is now blocked.
 
 ### The data layer
 
@@ -387,7 +390,8 @@ python -m agent.ask "Which product category generated the most revenue from item
 Run and score the benchmark:
 
 ```bash
-python -m eval.check_guard        # 37 guard cases
+python -m eval.check_guard        # 48 guard cases
+python -m eval.check_columns      # the guard against every query already on record
 python -m eval.check_taxonomy     # failure classifier against real failures
 python -m eval.benchmark --mode semantic
 python -m eval.benchmark --mode schema
@@ -452,9 +456,9 @@ candor/
 
 ## What comes next
 
-- **Give the guard the column list.** It already knows which tables exist. Knowing the columns
-  turns a model that invents `seller_id` or selects a metric's name into a clear refusal
-  instead of a database error.
+- **Measure what the column check changes.** It turns an invented column from a database error
+  into a refusal, which is the right behaviour and, by design, does not move the score. The
+  next run will say how many failures it reaches.
 - **Catch fan-out in the guard**, where it can be checked, rather than in the prompt, where it
   can only be asked for.
 - **Repeat every condition three times** and report ranges, so per-category differences can be
