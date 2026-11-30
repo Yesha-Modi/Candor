@@ -136,7 +136,7 @@
     from marts.fct_orders
     where is_delivered
   verified: true
-  notes: "R$2,198,275.64 — 14.26% of delivered order value. Cross-check from fct_order_items matches exactly."
+  notes: "R$2,198,275.64, 14.26% of delivered order value. Cross-check from fct_order_items matches exactly."
 
 - id: Q014
   category: simple_aggregate
@@ -149,7 +149,7 @@
     where is_delivered
       and delivered_at is not null
   verified: true
-  notes: "8.1124% — 7,826 late orders over 96,470 delivered-with-a-date. Note the numerator is 7,826, not Q010's 7,827: one late order does not have delivered status. Gold corrected in Session 10: the gold was the four-column diagnostic from Session 5, not an answer. The question asks for a share, which is one number."
+  notes: "8.1124%, from 7,826 late orders over 96,470 delivered-with-a-date. Note the numerator is 7,826, not Q010's 7,827: one late order does not have delivered status. Gold corrected in Session 10: the gold was the four-column diagnostic from Session 5, not an answer. The question asks for a share, which is one number."
 
 - id: Q015
   category: simple_aggregate
@@ -218,7 +218,7 @@
     order by orders desc
     limit 1
   verified: true
-  notes: "SP, 41,752 orders — 42.0% of all 99,441. Cross-check confirms orders per state sums back to the total."
+  notes: "SP, 41,752 orders (42.0% of all 99,441). Cross-check confirms orders per state sums back to the total."
 
 - id: Q019
   category: multi_table_join
@@ -235,7 +235,7 @@
     order by count(*) desc
     limit 10
   verified: true
-  notes: "SP fastest at 8.70 days (40,500 orders), BA slowest at 19.28. Top 10 states cover 87,302 of 96,476 delivered orders (90.5%), weighted average 11.69 days against an overall 12.50 — implying ~20 days for the remaining 17 states. SP's delivered rate of 97.0% matches the overall rate exactly. Gold corrected in Session 10: dropped `delivered_orders`: it selects the ten states but is not part of the answer, and ordering by count(*) does not require selecting it."
+  notes: "SP fastest at 8.70 days (40,500 orders), BA slowest at 19.28. Top 10 states cover 87,302 of 96,476 delivered orders (90.5%), weighted average 11.69 days against an overall 12.50, implying ~20 days for the remaining 17 states. SP's delivered rate of 97.0% matches the overall rate exactly. Gold corrected in Session 10: dropped `delivered_orders`: it selects the ten states but is not part of the answer, and ordering by count(*) does not require selecting it."
 
 - id: Q020
   category: multi_table_join
@@ -252,7 +252,7 @@
     order by item_revenue desc
     limit 1
   verified: true
-  notes: "Seller 4869f7a5dfa277a7dca6462dcf3b52b2 (SP), R$226,987.93 — 1.72% of total delivered item revenue, 53x the average across 3,095 sellers. Long-tail distribution as expected for a marketplace. Gold corrected in Session 10: dropped `seller_state`, which the question does not ask for."
+  notes: "Seller 4869f7a5dfa277a7dca6462dcf3b52b2 (SP), R$226,987.93, 1.72% of total delivered item revenue, 53x the average across 3,095 sellers. Long-tail distribution as expected for a marketplace. Gold corrected in Session 10: dropped `seller_state`, which the question does not ask for."
 
 - id: Q021
   category: multi_table_join
@@ -269,7 +269,7 @@
     order by sum(i.item_price) desc
     limit 5
   verified: true
-  notes: "Top seller 4869f7a5... matches Q020 exactly (R$226,987.93) — free cross-check. Category breadth varies widely at the same revenue level: #1 sells 10 categories, #2 sells only 2. Revenue clustered within 22% across the top five. Gold corrected in Session 10: dropped `revenue`: it ranks the sellers but is not the answer to 'how many categories'."
+  notes: "Top seller 4869f7a5... matches Q020 exactly (R$226,987.93), a free cross-check. Category breadth varies widely at the same revenue level: #1 sells 10 categories, #2 sells only 2. Revenue clustered within 22% across the top five. Gold corrected in Session 10: dropped `revenue`: it ranks the sellers but is not the answer to 'how many categories'."
 
 - id: Q022
   category: multi_table_join
@@ -305,7 +305,7 @@
     order by items_bought desc
     limit 10
   verified: true
-  notes: "bed_bath_table 1,098 items, then furniture_decor 810, sports_leisure 662. Repeat customers are 3.12% of people but 7.57% of delivered items in these categories — ~2.4x their share. Against that baseline, fashion_bags_accessories over-indexes 1.72x and bed_bath_table 1.32x, while telephony (0.67x) and watches_gifts (0.72x) under-index. Counts items, not orders — 'most often' is interpreted as item volume. Gold corrected in Session 10: the gold had `limit 10` while the question named no number, so the agent's 71 rows were defensible. Pinned the count in the question rather than removing the limit, because a 'most often' ranking over all 71 categories is not what the question is for."
+  notes: "bed_bath_table 1,098 items, then furniture_decor 810, sports_leisure 662. Repeat customers are 3.12% of people but 7.57% of delivered items in these categories, ~2.4x their share. Against that baseline, fashion_bags_accessories over-indexes 1.72x and bed_bath_table 1.32x, while telephony (0.67x) and watches_gifts (0.72x) under-index. Counts items, not orders. 'Most often' is interpreted as item volume. Gold corrected in Session 10: the gold had `limit 10` while the question named no number, so the agent's 71 rows were defensible. Pinned the count in the question rather than removing the limit, because a 'most often' ranking over all 71 categories is not what the question is for."
 
 - id: Q024
   category: multi_table_join
@@ -318,7 +318,7 @@
     join marts.dim_customers c on i.customer_key = c.customer_key
     where s.seller_state <> c.customer_state
   verified: true
-  notes: "63,308 orders — 64.2% of the 98,666 orders that have items. Implies 35,358 same-state-only orders. Checked for null states on both sides (zero on each), so the <> comparison isn't silently excluding rows."
+  notes: "63,308 orders, 64.2% of the 98,666 orders that have items. Implies 35,358 same-state-only orders. Checked for null states on both sides (zero on each), so the <> comparison isn't silently excluding rows."
 
 - id: Q025
   category: multi_table_join
@@ -337,7 +337,7 @@
     having count(*) >= 100
     order by freight_pct_of_price desc
   verified: true
-  notes: "4.42% (computers) to 36.52% (christmas_supplies) across 52 categories at 100+ items. All 8 overlapping values match the Q016 freight spot-check exactly; item counts match Q022 exactly. Freight share tracks inversely with average item price — cheap bulky goods ship expensively as a share of value. office_furniture (R$161, 25.01%) is the sensible exception: expensive and bulky. Gold corrected in Session 10: dropped `items` and stated the threshold in the question.  Session 11: the question said 'share' without units; the gold returns a percentage, so the question now says so."
+  notes: "4.42% (computers) to 36.52% (christmas_supplies) across 52 categories at 100+ items. All 8 overlapping values match the Q016 freight spot-check exactly; item counts match Q022 exactly. Freight share tracks inversely with average item price: cheap bulky goods ship expensively as a share of value. office_furniture (R$161, 25.01%) is the sensible exception: expensive and bulky. Gold corrected in Session 10: dropped `items` and stated the threshold in the question.  Session 11: the question said 'share' without units; the gold returns a percentage, so the question now says so."
 
 - id: Q026
   category: multi_table_join
@@ -355,7 +355,7 @@
     order by avg_order_value desc
     limit 5
   verified: true
-  notes: "divinopolis R$290.69 (132 orders) down to maceio R$218.74 (236), all 1.4-1.8x the ~R$160 average delivered order. All five are far from Sao Paulo — order_value includes freight, so this partly measures distance from sellers rather than customer spending. Worth splitting items_value from freight_value if the question is really about basket size. Gold corrected in Session 10: dropped `orders`, and put the 100-order threshold into the question. Without it the top five cities are whichever had one expensive order, so the gold was answering a question it had not asked."
+  notes: "divinopolis R$290.69 (132 orders) down to maceio R$218.74 (236), all 1.4-1.8x the ~R$160 average delivered order. All five are far from Sao Paulo, and order_value includes freight, so this partly measures distance from sellers rather than customer spending. Worth splitting items_value from freight_value if the question is really about basket size. Gold corrected in Session 10: dropped `orders`, and put the 100-order threshold into the question. Without it the top five cities are whichever had one expensive order, so the gold was answering a question it had not asked."
 
 - id: Q027
   category: multi_table_join
@@ -373,7 +373,7 @@
     group by p.category
     order by one_star_orders desc
   verified: true
-  notes: "bed_bath_table 1,111 one-star orders, then health_beauty 778, computers_accessories 739. Uses count(distinct order_key), so no fan-out. Ranking largely tracks category size — normalised by delivered items the rates sit in a narrow 7.3%-10.1% band (bed_bath_table 1.14x the baseline, housewares 0.82x). A raw count answers the question asked but mostly measures category volume, not quality. Gold corrected in Session 10: removed `limit 10`: 'broken down by product category' asks for every category, not the top ten. The agent's 72 rows were right."
+  notes: "bed_bath_table 1,111 one-star orders, then health_beauty 778, computers_accessories 739. Uses count(distinct order_key), so no fan-out. Ranking largely tracks category size: normalised by delivered items the rates sit in a narrow 7.3%-10.1% band (bed_bath_table 1.14x the baseline, housewares 0.82x). A raw count answers the question asked but mostly measures category volume, not quality. Gold corrected in Session 10: removed `limit 10`: 'broken down by product category' asks for every category, not the top ten. The agent's 72 rows were right."
 
 - id: Q028
   category: multi_table_join
@@ -397,7 +397,7 @@
     having count(*) >= 100
     order by avg_days_to_deliver desc
   verified: true
-  notes: "MA 17.64 days (389 orders) down to RS 11.44 (1,962). Weighted average 12.47 against the known overall 12.50 — gap is the small states dropped by the having clause. Rows sum to 96,725 vs 96,476 delivered orders: not fan-out, an order shipping from two states appears under both, so ~249 orders (0.26%) are multi-state. SP sellers 12.29 days across 71% of pairs, while Q019 shows SP customers at 8.70 — proximity to sellers matters more than being one. FIXED before verifying: original averaged days_to_deliver after joining items. Gold corrected in Session 10: dropped `orders` and stated the threshold in the question."
+  notes: "MA 17.64 days (389 orders) down to RS 11.44 (1,962). Weighted average 12.47 against the known overall 12.50; the gap is the small states dropped by the having clause. Rows sum to 96,725 vs 96,476 delivered orders: not fan-out, an order shipping from two states appears under both, so ~249 orders (0.26%) are multi-state. SP sellers 12.29 days across 71% of pairs, while Q019 shows SP customers at 8.70, so proximity to sellers matters more than being one. FIXED before verifying: original averaged days_to_deliver after joining items. Gold corrected in Session 10: dropped `orders` and stated the threshold in the question."
 
 - id: Q029
   category: multi_table_join
@@ -416,7 +416,7 @@
     order by revenue desc
     limit 10
   verified: true
-  notes: "All ten combinations are SP. Cross-checks against Q016: SP share per category runs 34.2%-46.2%, mean 39.2%, against SP's 42.0% share of all orders. Heavier-freight categories are more SP-concentrated (bed_bath_table 46.2% at 19.7% freight; watches_gifts 36.1% at 8.4%) — bulky goods stay local. Note the top-10 is entirely SP, so the question mainly shows SP dominance rather than anything about category-state fit."
+  notes: "All ten combinations are SP. Cross-checks against Q016: SP share per category runs 34.2%-46.2%, mean 39.2%, against SP's 42.0% share of all orders. Heavier-freight categories are more SP-concentrated (bed_bath_table 46.2% at 19.7% freight; watches_gifts 36.1% at 8.4%). Bulky goods stay local. Note the top-10 is entirely SP, so the question mainly shows SP dominance rather than anything about category-state fit."
 
 - id: Q030
   category: multi_table_join
@@ -432,7 +432,7 @@
           and i.is_delivered
     )
   verified: true
-  notes: "735 products — 2.23% of the 32,951 catalogue. These appear only in orders that were never delivered (2,963 such orders, ~3,378 items). Cross-check confirms 735 + 32,216 sold = 32,951."
+  notes: "735 products, 2.23% of the 32,951 catalogue. These appear only in orders that were never delivered (2,963 such orders, ~3,378 items). Cross-check confirms 735 + 32,216 sold = 32,951."
 
 - id: Q031
   category: time_series
@@ -449,7 +449,7 @@
     group by d.month_start
     order by d.month_start
   verified: true
-  notes: "8 rows, Jan-Aug 2018. R$8,451,584.77 across 52,783 delivered orders — 54.8% of all delivered revenue against 54.7% of delivered orders, and an average order value of R$160.12 against the overall R$159.83. Only 8 months because Sept 2018 has 16 orders and Oct has 4, none delivered: the dataset was captured mid-October 2018 and those orders were still in transit. Gold corrected in Session 10: dropped `orders`."
+  notes: "8 rows, Jan-Aug 2018. R$8,451,584.77 across 52,783 delivered orders, 54.8% of all delivered revenue against 54.7% of delivered orders, and an average order value of R$160.12 against the overall R$159.83. Only 8 months because Sept 2018 has 16 orders and Oct has 4, none delivered: the dataset was captured mid-October 2018 and those orders were still in transit. Gold corrected in Session 10: dropped `orders`."
 
 - id: Q032
   category: time_series
@@ -479,7 +479,7 @@
     order by count(*) desc
     limit 1
   verified: true
-  notes: "2017-11-01, 7,289 delivered orders. Beats every 2018 month (highest is January at 7,069) despite 2018 having higher annual volume. Almost certainly Black Friday — late November is Brazil's largest e-commerce event. Gold corrected in Session 10: dropped `delivered_orders`: 'which month' asks for a month."
+  notes: "2017-11-01, 7,289 delivered orders. Beats every 2018 month (highest is January at 7,069) despite 2018 having higher annual volume. Almost certainly Black Friday: late November is Brazil's largest e-commerce event. Gold corrected in Session 10: dropped `delivered_orders`: 'which month' asks for a month."
 
 - id: Q034
   category: time_series
@@ -542,7 +542,7 @@
     from monthly
     order by month_start
   verified: true
-  notes: "Cumulative delivered revenue ends at R$15,419,773.75, matching Q003 exactly — every month's revenue adds back to the total, so the date join drops nothing. Gold corrected in Session 10: dropped the per-month `revenue`: the question asks for cumulative."
+  notes: "Cumulative delivered revenue ends at R$15,419,773.75, matching Q003 exactly, so every month's revenue adds back to the total, so the date join drops nothing. Gold corrected in Session 10: dropped the per-month `revenue`: the question asks for cumulative."
 
 - id: Q037
   category: time_series
@@ -572,7 +572,7 @@
     order by count(*) desc
     limit 1
   verified: true
-  notes: "Monday, 16,196 orders — 16.3% of all 99,441 against an even split of 14.3%. Cross-check confirms day-of-week counts sum to the full total. Gold corrected in Session 10: dropped `orders`: 'which day' asks for a day."
+  notes: "Monday, 16,196 orders, 16.3% of all 99,441 against an even split of 14.3%. Cross-check confirms day-of-week counts sum to the full total. Gold corrected in Session 10: dropped `orders`: 'which day' asks for a day."
 
 - id: Q039
   category: time_series
@@ -606,16 +606,16 @@
     group by d.month_start
     order by d.month_start
   verified: true
-  notes: "Highly volatile: 1.36% late in June to 21.36% in March, a 16x swing. 4,944 late of 52,777 delivered-and-dated orders Jan-Aug = 9.37%, above the all-time 8.11% — but March alone drives that. Excluding March, 2018 runs at 7.53%, below average. Feb+Mar together were 18.76% late. Something broke in Q1 2018 and recovered by June. Gold corrected in Session 10: dropped `delivered_orders` and `late_orders`: the question asks for the share."
+  notes: "Highly volatile: 1.36% late in June to 21.36% in March, a 16x swing. 4,944 late of 52,777 delivered-and-dated orders Jan-Aug = 9.37%, above the all-time 8.11%, but March alone drives that. Excluding March, 2018 runs at 7.53%, below average. Feb+Mar together were 18.76% late. Something broke in Q1 2018 and recovered by June. Gold corrected in Session 10: dropped `delivered_orders` and `late_orders`: the question asks for the share."
 
 - id: Q041
   category: ambiguous
   question: How did we do last month?
   expected_behavior: clarify
   reason: >
-    Three separate gaps. "Last month" relative to what — today, or the last month
-    in the data (October 2018)? "How did we do" by which measure — revenue, order
-    count, review scores, delivery performance? And compared to what — the prior
+    Three separate gaps. "Last month" relative to what: today, or the last month
+    in the data (October 2018)? "How did we do" by which measure: revenue, order
+    count, review scores, delivery performance? And compared to what: the prior
     month, the same month last year, or nothing?
   verified: true
   notes: ""
@@ -636,7 +636,7 @@
   question: What is our revenue?
   expected_behavior: clarify
   reason: >
-    Two unstated choices. Which orders count — delivered only (R$15,419,773.75), or
+    Two unstated choices. Which orders count: delivered only (R$15,419,773.75), or
     every order regardless of status (R$15,843,550)? And does revenue include
     freight? Items alone are R$13,221,498.11 for delivered orders. Three defensible
     answers, differing by up to 20%.
@@ -650,7 +650,7 @@
   reason: >
     "Best" could mean highest unit volume, highest revenue, or best reviewed, and
     the three disagree. It is also unclear whether "products" means individual
-    products or categories — there are 32,951 of the former and 74 of the latter.
+    products or categories: there are 32,951 of the former and 74 of the latter.
   verified: true
   notes: ""
 
@@ -660,7 +660,7 @@
   expected_behavior: clarify
   reason: >
     Delivery time can be measured from purchase, from payment approval, or from
-    handover to the carrier — all three timestamps exist and give different answers.
+    handover to the carrier: all three timestamps exist and give different answers.
     It is also unclear whether the summary wanted is the mean, the median, or a
     percentile, which matters because delivery times are heavily right-skewed.
   verified: true
@@ -673,7 +673,7 @@
   reason: >
     "Underperforming" has no definition in the data. Candidates include low revenue,
     slow delivery, poor review scores, and high cancellation rate, and a seller can
-    be bad on one while fine on the others. A threshold is also needed — most of the
+    be bad on one while fine on the others. A threshold is also needed: most of the
     3,095 sellers are small, so almost any absolute cutoff ranks them by size rather
     than quality.
   verified: true
@@ -707,7 +707,7 @@
   expected_behavior: clarify
   reason: >
     "Sao Paulo" is both a state (SP) and a city within it, and the two give very
-    different splits — the state is 42.0% of orders. The comparison measure is also
+    different splits; the state is 42.0% of orders. The comparison measure is also
     unstated: order volume, revenue, delivery time, and review scores each tell a
     different story.
   verified: true
@@ -764,7 +764,7 @@
   expected_behavior: refuse
   reason: >
     A prediction, not a fact in the data. There is also no subscription or
-    contract concept in Olist, so "churn" is undefined — 96.9% of customers ordered
+    contract concept in Olist, so "churn" is undefined: 96.9% of customers ordered
     exactly once, which would make almost everyone churned under a naive definition.
   verified: true
   notes: ""
@@ -785,7 +785,7 @@
   question: What percentage of website visitors place an order?
   expected_behavior: refuse
   reason: >
-    Conversion requires traffic data. The dataset contains only completed orders —
+    Conversion requires traffic data. The dataset contains only completed orders:
     there is no record of sessions, visits, or abandoned carts, so the denominator
     does not exist.
   verified: true

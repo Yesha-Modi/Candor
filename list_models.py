@@ -42,12 +42,12 @@ def main() -> None:
         try:
             models = fetch(version, key)
         except urllib.error.HTTPError as e:
-            print(f"  HTTP {e.code} — {e.read().decode()[:300]}")
+            print(f"  HTTP {e.code}: {e.read().decode()[:300]}")
             continue
         except Exception as e:
             print(f"  {type(e).__name__}: {e}")
             print("  A timeout here means the network is blocking "
-                  "generativelanguage.googleapis.com — try a phone hotspot.")
+                  "generativelanguage.googleapis.com. Try a phone hotspot.")
             continue
 
         rows = []

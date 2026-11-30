@@ -10,7 +10,7 @@ sources:
       - name: orders
         description: One row per order. 99,441 rows.
       - name: order_items
-        description: One row per line item. Multiple rows per order — join with care.
+        description: One row per line item. Multiple rows per order, so join with care.
       - name: order_payments
         description: One row per payment instrument per order. Multiple rows per order.
       - name: order_reviews

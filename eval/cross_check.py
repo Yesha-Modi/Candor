@@ -1,6 +1,6 @@
 """Verify gold answers automatically, by computing each one a second independent way.
 
-Each check runs two queries that must agree. If they disagree, one of them is wrong —
+Each check runs two queries that must agree. If they disagree, one of them is wrong,
 and the point is that the two take different routes through the data, so a mistake in
 one is unlikely to be repeated in the other.
 """

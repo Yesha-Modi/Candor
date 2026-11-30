@@ -6,7 +6,7 @@ models:
 
   - name: dim_customers
     description: >
-      One row per person, keyed on customer_unique_id (96,096 rows) — NOT per order.
+      One row per person, keyed on customer_unique_id (96,096 rows). NOT per order.
       The source customers table has one row per order (99,441); customer_id is an
       order-level key, not a person. Address is taken from the person's most recent
       order. Latitude and longitude are empty where the postcode has no geolocation
@@ -27,7 +27,7 @@ models:
       One row per product (32,951). Category resolves in this order: Olist's English
       translation, then our own override seed, then the Portuguese name, then 'unknown'.
       Olist's translation table is missing two categories affecting 13 products
-      (portateis_cozinha_e_preparadores_de_alimentos and pc_gamer) — those are supplied
+      (portateis_cozinha_e_preparadores_de_alimentos and pc_gamer). Those are supplied
       by seeds/category_translation_overrides.csv, kept separate so it is clear which
       translations are Olist's and which are ours. 610 products have no category at all
       in the source and are labelled 'unknown'. Nothing is left empty, so uncategorised
@@ -65,7 +65,7 @@ models:
     description: >
       One row per order (99,441). Money columns are aggregated from items, payments and
       reviews BEFORE joining, so nothing is multiplied. Use is_delivered for revenue
-      questions — it is the only status where goods demonstrably arrived. 775 orders have
+      questions: it is the only status where goods demonstrably arrived. 775 orders have
       no items at all and are kept with item_count 0. Delivery-time columns are empty for
       orders with no delivery date, including two that claim delivered status without one.
     columns:
@@ -91,7 +91,7 @@ models:
 
   - name: fct_order_items
     description: >
-      One row per line item (112,650). This is a finer level of detail than fct_orders —
+      One row per line item (112,650). This is a finer level of detail than fct_orders:
       joining the two multiplies order rows by their item count, so never add up an
       order-level number after joining them. Order status is copied here so that
       product-level questions can filter on it without a join.

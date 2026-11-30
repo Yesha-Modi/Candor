@@ -1,7 +1,7 @@
 """What the agent is allowed to return.
 
 The three decisions are the project's whole point. Making them a required field
-means the model has to choose one — it cannot drift into answering a question it
+means the model has to choose one: it cannot drift into answering a question it
 should have refused, because "answer" and "refuse" are different shapes.
 """
 

@@ -25,7 +25,7 @@ def main() -> None:
             continue
 
         print(f"\n{'=' * 70}")
-        print(f"  {schema.upper()}  —  {len(tables)} tables")
+        print(f"  {schema.upper()}  ({len(tables)} tables)")
         print(f"{'=' * 70}")
 
         for (table,) in tables:

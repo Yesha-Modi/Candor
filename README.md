@@ -228,7 +228,8 @@ writes nothing and leaks a file. That is why the last layer exists, and why it i
 48 test cases prove the guard blocks what it must **and** lets real queries through. A guard
 that blocks everything passes every attack test and is useless. A second check runs the guard
 over all 40 gold queries and every query the agent has ever got right, and fails if any of them
-is now blocked.
+is now blocked. Measured across every query this project has produced: 208 that were already correct, none of
+them blocked, and 17 of 18 database errors turned into refusals.
 
 ### The data layer
 

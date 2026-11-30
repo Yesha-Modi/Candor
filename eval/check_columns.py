@@ -43,9 +43,13 @@ def records() -> list[dict]:
     appears twice and the later record is the real one. The same question
     appears in several files, which is fine here: this is not scoring runs
     against each other, it is collecting SQL to re-examine.
+
+    rglob rather than glob, so archived runs under results/archive/ are read
+    too. A run moved out of the way because it was incomplete still holds
+    real SQL, and SQL is the only thing this check wants.
     """
     out = []
-    for path in sorted(RESULTS_DIR.glob("*.jsonl")):
+    for path in sorted(RESULTS_DIR.rglob("*.jsonl")):
         latest: dict[str, dict] = {}
         for line in path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
