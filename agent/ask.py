@@ -12,7 +12,8 @@ import pandas as pd
 
 from src.config import DB_PATH
 from agent.guard import (allowed_columns_from_database,
-                         allowed_tables_from_layer, validate_sql)
+                         allowed_tables_from_layer, table_keys_from_database,
+                         validate_sql)
 from agent.prompt import build_prompt, load_layer
 from agent.provider import get_provider
 from agent.schema import validate_shape
@@ -76,6 +77,7 @@ def main() -> None:
             allowed_tables_from_layer(layer),
             allowed_columns_from_database(DB_PATH),
             {m["name"].lower() for m in layer["metrics"]},
+            table_keys_from_database(DB_PATH),
         )
 
         if blocked:

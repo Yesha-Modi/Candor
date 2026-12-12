@@ -94,9 +94,51 @@ def _function_name(node: exp.Func) -> str:
     return node.sql_name().lower()
 
 
+def table_keys_from_database(db_path) -> dict[str, set[str]]:
+    """For each marts table, the columns that uniquely identify a row.
+
+    This is how the guard learns each table's grain without being told. A
+    column is a key of its table when it has as many distinct values as the
+    table has rows: `order_key` is a key of fct_orders and is not a key of
+    fct_order_items, which is exactly what makes joining them fan out.
+
+    Only columns named `*_key` are tested, which is this warehouse's
+    convention for identifiers, and testing every column would mean a query
+    per column for no gain.
+
+    Read from the database rather than declared anywhere, for the reason the
+    column list is: a declaration is a second copy of the truth, and the copy
+    drifts. It also means the semantic layer is not touched, and the semantic
+    layer is prompt text: editing it would invalidate every measured number
+    in the project.
+    """
+    con = duckdb.connect(str(db_path), read_only=True)
+    try:
+        rows = con.execute("""
+            select table_name, column_name
+            from information_schema.columns
+            where table_schema = 'marts' and column_name like '%\\_key' escape '\\'
+            order by table_name, column_name
+        """).fetchall()
+
+        keys: dict[str, set[str]] = {}
+        for table, column in rows:
+            qualified = f"marts.{table}".lower()
+            keys.setdefault(qualified, set())
+            total, distinct = con.execute(
+                f'select count(*), count(distinct "{column}") from marts."{table}"'
+            ).fetchone()
+            if total and total == distinct:
+                keys[qualified].add(column.lower())
+    finally:
+        con.close()
+    return keys
+
+
 def validate_sql(sql: str, allowed_tables: set[str],
                  allowed_columns: dict[str, set[str]] | None = None,
-                 metric_names: set[str] | None = None) -> list[str]:
+                 metric_names: set[str] | None = None,
+                 table_keys: dict[str, set[str]] | None = None) -> list[str]:
     """Return a list of reasons the query must not run. Empty means safe.
 
     allowed_tables holds fully qualified lowercase names, e.g.
@@ -166,6 +208,158 @@ def validate_sql(sql: str, allowed_tables: set[str],
         problems += _column_problems(statement, cte_names, allowed_columns,
                                      metric_names or set())
 
+    if allowed_columns and table_keys:
+        problems += _fanout_problems(statement, cte_names, allowed_columns,
+                                     table_keys)
+
+    return problems
+
+
+def _alias_map(tables, cte_names: set[str],
+               allowed_columns: dict[str, set[str]]) -> dict[str, str]:
+    """alias -> the qualified real table it stands for.
+
+    Shared by the column check and the fan-out check, which both need to
+    answer "which table does `o` mean" and had no business answering it two
+    different ways.
+    """
+    by_alias: dict[str, str] = {}
+    for table in tables:
+        name = table.name.lower()
+        if not name or name in cte_names:
+            continue
+        qualified = f"{(table.db or '').lower()}.{name}" if table.db else name
+        if qualified in allowed_columns:
+            by_alias[(table.alias or table.name).lower()] = qualified
+    return by_alias
+
+
+# Aggregates that a duplicated row does not change. max of the same value
+# repeated eleven times is still that value, so these are safe across a
+# fan-out while sum, avg and a plain count are not.
+IDEMPOTENT_AGGREGATES = {"MIN", "MAX", "ANY_VALUE", "ARBITRARY", "BOOL_OR",
+                         "BOOL_AND", "EVERY"}
+
+
+def _fanout_problems(statement, cte_names: set[str],
+                     allowed_columns: dict[str, set[str]],
+                     table_keys: dict[str, set[str]]) -> list[str]:
+    """Aggregates computed over rows a join has duplicated.
+
+    Joining fct_orders to fct_order_items on order_key multiplies each order
+    row by its item count: 14.2% more rows, and 28.2% more money, because the
+    expensive orders are the ones with the most items. Summing or averaging
+    an order-level column after that join is the project's own headline
+    failure, and the taxonomy has been naming it after the fact. Here it is
+    refused before it runs.
+
+    The rule has three parts. A join fans a table out when the joined column
+    is a key of that table and is not a key of the other side, which is read
+    from the database by table_keys_from_database. An aggregate is at risk
+    when it is additive: sum, avg and a plain count change under duplication,
+    while min and max do not, and `count(distinct ...)` is the standard way
+    to undo the damage, so none of those is flagged. And both tests are
+    applied per query scope, never across the whole statement, because two
+    subqueries can each use the alias `o` and neither should answer for the
+    other.
+    """
+    problems: list[str] = []
+    seen: set[tuple[str, str]] = set()
+
+    for select in statement.find_all(exp.Select):
+        def own(node_type, scope=select):
+            return [n for n in scope.walk(
+                        prune=lambda n: isinstance(n, exp.Select) and n is not scope)
+                    if isinstance(n, node_type)]
+
+        by_alias = _alias_map(own(exp.Table), cte_names, allowed_columns)
+        if len(set(by_alias.values())) < 2:
+            continue
+
+        def table_of(column):
+            """The real table a column belongs to, or None if unresolvable."""
+            qualifier = (column.table or "").lower()
+            if qualifier:
+                return by_alias.get(qualifier)
+            name = (column.name or "").lower()
+            holders = [t for t in set(by_alias.values())
+                       if name in allowed_columns.get(t, set())]
+            return holders[0] if len(holders) == 1 else None
+
+        # The column pairs this scope joins on. Three ways to write a join,
+        # and the fan-out is the same in all three, so all three are read.
+        pairs: list[tuple[str, str, str, str]] = []
+
+        for equality in own(exp.EQ):
+            left, right = equality.this, equality.expression
+            if not isinstance(left, exp.Column) or not isinstance(right, exp.Column):
+                continue
+            a, b = table_of(left), table_of(right)
+            if a and b and a != b:
+                pairs.append((a, (left.name or "").lower(),
+                              b, (right.name or "").lower()))
+
+        for join in own(exp.Join):
+            joined = _alias_map([join.this], cte_names, allowed_columns) \
+                if isinstance(join.this, exp.Table) else {}
+            if not joined:
+                continue
+            table = next(iter(joined.values()))
+            others = set(by_alias.values()) - {table}
+
+            # `join ... using (order_key)`: the shared column is named on the
+            # join itself, not written as an equality anywhere.
+            shared = {i.name.lower() for i in (join.args.get("using") or [])}
+            # `natural join`: nothing is named, and the shared columns are
+            # whatever the two tables have in common.
+            if (join.args.get("method") or "").upper() == "NATURAL":
+                for other in others:
+                    shared |= (allowed_columns.get(table, set())
+                               & allowed_columns.get(other, set()))
+
+            for column in shared:
+                for other in others:
+                    if column in allowed_columns.get(other, set()):
+                        pairs.append((table, column, other, column))
+
+        # A table is fanned out when the joined column identifies its rows
+        # and does not identify the other side's.
+        fanned: dict[str, str] = {}
+        for a, a_col, b, b_col in pairs:
+            for (this, this_col), (other, other_col) in (
+                    ((a, a_col), (b, b_col)), ((b, b_col), (a, a_col))):
+                if this_col in table_keys.get(this, set()) \
+                        and other_col not in table_keys.get(other, set()):
+                    fanned[this] = other
+
+        if not fanned:
+            continue
+
+        for aggregate in own(exp.AggFunc):
+            name = aggregate.sql_name().upper()
+            if name in IDEMPOTENT_AGGREGATES:
+                continue
+            # count(distinct order_key) is the fix for this problem, not an
+            # instance of it.
+            if any(isinstance(a, exp.Distinct) for a in aggregate.args.values()):
+                continue
+
+            for column in aggregate.find_all(exp.Column):
+                if (column.name or "") == "*" or isinstance(column.this, exp.Star):
+                    continue
+                table = table_of(column)
+                if table not in fanned:
+                    continue
+                key = (table, (column.name or "").lower())
+                if key in seen:
+                    continue
+                seen.add(key)
+                problems.append(
+                    f"{name.lower()} of {column.name!r} from {table} is computed "
+                    f"over rows that the join to {fanned[table]} multiplies: "
+                    f"aggregate each table at its own grain, or count distinct "
+                    f"the key")
+
     return problems
 
 
@@ -207,14 +401,8 @@ def _column_problems(statement, cte_names: set[str],
 
     # Which real table each alias refers to, so `t2.seller_id` is checked
     # against dim_sellers rather than against every table at once.
-    by_alias: dict[str, str] = {}
-    for table in statement.find_all(exp.Table):
-        name = table.name.lower()
-        if not name or name in cte_names:
-            continue
-        qualified = f"{(table.db or '').lower()}.{name}" if table.db else name
-        if qualified in allowed_columns:
-            by_alias[(table.alias or table.name).lower()] = qualified
+    by_alias = _alias_map(statement.find_all(exp.Table), cte_names,
+                          allowed_columns)
 
     # For an unqualified column, the tables this query actually reads, not
     # every table in the layer. `select customer_state from marts.fct_orders`

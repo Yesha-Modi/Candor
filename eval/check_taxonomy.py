@@ -138,6 +138,17 @@ CASES = [
               "on i.seller_key = s.seller_key group by 1"),
      "invented_column"),
 
+    ("fan-out, refused by the guard instead of silently wrong",
+     dict(verdict="guard_blocked",
+          detail="sum of 'order_value' from marts.fct_orders is computed over "
+                 "rows that the join to marts.fct_order_items multiplies: "
+                 "aggregate each table at its own grain, or count distinct "
+                 "the key",
+          sql="SELECT round(sum(o.order_value), 2) FROM marts.fct_orders o "
+              "JOIN marts.fct_order_items i ON o.order_key = i.order_key"),
+     dict(sql="select round(sum(order_value), 2) from marts.fct_orders"),
+     "fan_out"),
+
     ("a genuine guard block is still a guard block",
      dict(verdict="guard_blocked",
           detail="table 'main.users' is not in the semantic layer",

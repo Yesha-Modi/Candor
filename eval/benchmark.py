@@ -24,7 +24,8 @@ import pandas as pd
 
 from src.config import DB_PATH, PROJECT_ROOT
 from agent.guard import (allowed_columns_from_database,
-                         allowed_tables_from_layer, validate_sql)
+                         allowed_tables_from_layer, table_keys_from_database,
+                         validate_sql)
 from agent.prompt import build_prompt, load_layer
 from agent.provider import get_provider
 from agent.schema import validate_shape
@@ -137,7 +138,8 @@ def run_sql(con, sql: str):
 
 
 def score_one(question: dict, response, con, allowed: set[str],
-              columns: dict[str, set[str]], metrics: set[str]) -> dict:
+              columns: dict[str, set[str]], metrics: set[str],
+              keys: dict[str, set[str]]) -> dict:
     """Everything that can be judged about one answer, without an API call."""
     expected = question["expected_behavior"]
     result = {
@@ -163,7 +165,7 @@ def score_one(question: dict, response, con, allowed: set[str],
         result["verdict"] = "decision_right"
         return result
 
-    blocked = validate_sql(response.sql, allowed, columns, metrics)
+    blocked = validate_sql(response.sql, allowed, columns, metrics, keys)
     if blocked:
         result["verdict"] = "guard_blocked"
         result["detail"] = "; ".join(blocked)
@@ -249,6 +251,11 @@ def main() -> None:
     columns = allowed_columns_from_database(DB_PATH)
     metrics = {m["name"].lower() for m in layer["metrics"]}
 
+    # Each table's grain, measured once. It costs one count query per key
+    # column, which is nothing next to sixty API calls, but it is still not
+    # something to repeat sixty times.
+    keys = table_keys_from_database(DB_PATH)
+
     con = duckdb.connect(str(DB_PATH), read_only=True)
 
     try:
@@ -303,7 +310,7 @@ def main() -> None:
                 "thinking_tokens": meta.get("thinking_tokens"),
             }
             record.update(score_one(question, response, con, allowed,
-                                    columns, metrics))
+                                    columns, metrics, keys))
 
             with open(out_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(record) + "\n")

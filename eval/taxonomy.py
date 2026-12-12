@@ -134,11 +134,20 @@ def classify(record: dict, gold: dict | None, metric_names: set[str]) -> str:
 
     if verdict == "guard_blocked":
         detail = record.get("detail", "")
-        # The guard now catches invented columns that the database used to
-        # catch. The failure is the same failure, so it keeps the same name:
-        # moving a check earlier must not rename what it finds, or the
-        # taxonomy would show a drop in one category and a rise in another
-        # where nothing about the model changed.
+        # The guard now catches failures that something else used to catch:
+        # invented columns the database rejected, and fan-out that nothing
+        # rejected at all. Each keeps the name it already had, because moving
+        # a check earlier must not rename what it finds, or the taxonomy would
+        # show a drop in one category and a rise in another where nothing
+        # about the model changed.
+        #
+        # The hardcoded ORDER_LEVEL list below still classifies fan-out in
+        # records written before the guard caught it. It is not replaced by
+        # the guard's database-derived grain, because re-classifying old
+        # records with a new rule would change published numbers for reasons
+        # that have nothing to do with the model.
+        if "multiplies" in detail and "grain" in detail:
+            return "fan_out"
         if "is a metric, not a column" in detail:
             return "metric_used_as_column"
         if "does not exist in" in detail or "is not a column of any table" in detail:

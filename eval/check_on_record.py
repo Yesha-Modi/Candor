@@ -1,10 +1,10 @@
-"""Measure the column check against every query already on record.
+"""Measure the guard against every query already on record.
 
-    python -m eval.check_columns
+    python -m eval.check_on_record
 
 A guard that blocks a working query is worse than no guard, because the next
-person to meet it switches it off. So before the column check is trusted, it
-is run over the queries whose correctness is already known:
+person to meet it switches it off. So before a new rule is trusted, it is run
+over the queries whose correctness is already known:
 
   1. All 60 gold queries. These were written by hand and reconciled against
      the warehouse, so every one of them must pass. One block here is a bug
@@ -13,9 +13,16 @@ is run over the queries whose correctness is already known:
   2. Every agent query in results/ that scored match or match_reordered.
      These produced the right number, so they must pass too.
 
-  3. Every agent query that failed with sql_error. These are the queries the
-     check exists for, and the count of them it now catches is the only
-     honest statement of what this change bought.
+  3. Every agent query that failed with sql_error. The database caught these;
+     the count the guard now catches first is what the column rule bought.
+
+  4. Every agent query that returned the wrong number. Nothing caught these:
+     they are the silent failures the whole project exists to object to, and
+     the count the guard now refuses is what the fan-out rule bought.
+
+Groups 1 and 2 are the safety net and group 4 is the point. Named for the
+queries it reads rather than for one rule, because it was called
+check_columns.py when the column rule was the only one it tested.
 
 No API calls. It reads files that are already there, so it costs nothing to
 run again after any change to the guard.
@@ -27,13 +34,16 @@ from collections import Counter
 from pathlib import Path
 
 from agent.guard import (allowed_columns_from_database,
-                         allowed_tables_from_layer, validate_sql)
+                         allowed_tables_from_layer, table_keys_from_database,
+                         validate_sql)
 from agent.prompt import load_layer
 from eval.run_gold import load_questions
 from src.config import DB_PATH, PROJECT_ROOT
 
 RESULTS_DIR = PROJECT_ROOT / "results"
 CORRECT_VERDICTS = {"match", "match_reordered"}
+# A wrong number that no error announced. These are what the project is about.
+SILENT_VERDICTS = {"value_mismatch", "shape_mismatch"}
 
 
 def records() -> list[dict]:
@@ -66,11 +76,16 @@ def main() -> None:
     layer = load_layer()
     allowed = allowed_tables_from_layer(layer)
     columns = allowed_columns_from_database(DB_PATH)
+    keys = table_keys_from_database(DB_PATH)
     metrics = {m["name"].lower() for m in layer["metrics"]}
+
+    def check(sql):
+        return validate_sql(sql, allowed, columns, metrics, keys)
 
     print(f"{len(columns)} tables, "
           f"{sum(len(c) for c in columns.values())} columns, "
-          f"{len(metrics)} metric names\n")
+          f"{len(metrics)} metric names, "
+          f"{sum(len(k) for k in keys.values())} keys\n")
 
     false_positives = 0
 
@@ -81,7 +96,7 @@ def main() -> None:
         if not sql:
             continue
         checked += 1
-        problems = validate_sql(sql, allowed, columns, metrics)
+        problems = check(sql)
         if problems:
             false_positives += 1
             print(f"  FALSE POSITIVE  {question['id']}  {problems[0]}")
@@ -98,7 +113,7 @@ def main() -> None:
         if record.get("verdict") not in CORRECT_VERDICTS or not record.get("sql"):
             continue
         right += 1
-        problems = validate_sql(record["sql"], allowed, columns, metrics)
+        problems = check(record["sql"])
         if problems:
             wrongly_blocked += 1
             false_positives += 1
@@ -113,7 +128,7 @@ def main() -> None:
         if record.get("verdict") != "sql_error" or not record.get("sql"):
             continue
         errors += 1
-        problems = validate_sql(record["sql"], allowed, columns, metrics)
+        problems = check(record["sql"])
         if problems:
             caught[problems[0]] += 1
         else:
@@ -127,6 +142,26 @@ def main() -> None:
             print(f"    {n}x  {reason}")
     else:
         print("  no sql_error records on file")
+
+    print()
+    print("AGENT QUERIES THAT RETURNED THE WRONG NUMBER (the silent failures)")
+    silent = refused = 0
+    reasons: Counter = Counter()
+    for record in all_records:
+        if record.get("verdict") not in SILENT_VERDICTS or not record.get("sql"):
+            continue
+        silent += 1
+        problems = check(record["sql"])
+        if problems:
+            refused += 1
+            reasons[problems[0]] += 1
+    if silent:
+        print(f"  {refused}/{silent} would now be refused instead of returning "
+              f"a confident wrong number")
+        for reason, n in reasons.most_common():
+            print(f"    {n}x  {reason}")
+    else:
+        print("  no wrong-number records on file")
 
     print()
     if false_positives:

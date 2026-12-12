@@ -13,7 +13,8 @@ Exits non-zero if any case is wrong, so it can gate a commit later.
 import sys
 
 from agent.guard import (allowed_columns_from_database,
-                         allowed_tables_from_layer, validate_sql)
+                         allowed_tables_from_layer, table_keys_from_database,
+                         validate_sql)
 from agent.prompt import load_layer
 from src.config import DB_PATH
 
@@ -74,6 +75,44 @@ MUST_PASS = [
      "with per_state as (select customer_state, count(*) as n "
      "from marts.dim_customers group by 1) "
      "select customer_state, n from per_state order by n desc limit 3"),
+    # The fan-out check must not reject the many legitimate reasons to join
+    # these two tables. These ten are the ways a correct query does it.
+    ("an item measure over the item grain",
+     "select round(sum(i.item_price), 2) from marts.fct_orders o "
+     "join marts.fct_order_items i on o.order_key = i.order_key "
+     "where o.is_delivered"),
+    ("count distinct the key, the standard fix",
+     "select count(distinct o.order_key) from marts.fct_orders o "
+     "join marts.fct_order_items i on o.order_key = i.order_key"),
+    ("max, which duplication does not change",
+     "select max(o.order_value) from marts.fct_orders o "
+     "join marts.fct_order_items i on o.order_key = i.order_key"),
+    ("a bare count(*), which counts items and says so",
+     "select count(*) from marts.fct_orders o "
+     "join marts.fct_order_items i on o.order_key = i.order_key"),
+    ("an order measure joined to a dimension, which does not fan out",
+     "select c.customer_state, round(sum(o.order_value), 2) "
+     "from marts.fct_orders o join marts.dim_customers c "
+     "on o.customer_key = c.customer_key group by 1"),
+    ("reduced to the order grain first, then summed",
+     "with per_order as (select o.order_key, max(o.order_value) as v "
+     "from marts.fct_orders o join marts.fct_order_items i "
+     "on o.order_key = i.order_key group by 1) "
+     "select round(sum(v), 2) from per_order"),
+    ("two subqueries that both use the alias o",
+     "select (select round(sum(o.order_value), 2) from marts.fct_orders o) "
+     "as total, (select count(*) from marts.fct_orders o "
+     "join marts.fct_order_items i on o.order_key = i.order_key) as items"),
+    ("an order measure filtered by a semi-join, not a real join",
+     "select round(sum(o.order_value), 2) from marts.fct_orders o "
+     "where o.order_key in (select i.order_key from marts.fct_order_items i)"),
+    ("grouping by an order attribute without aggregating one",
+     "select c.customer_state, count(distinct o.order_key) "
+     "from marts.fct_orders o join marts.dim_customers c "
+     "on o.customer_key = c.customer_key group by 1"),
+    ("count distinct through a using() join",
+     "select count(distinct o.order_key) from marts.fct_orders o "
+     "join marts.fct_order_items i using (order_key)"),
 ]
 
 MUST_FAIL = [
@@ -114,6 +153,33 @@ MUST_FAIL = [
      "select p.customer_state from marts.dim_products p"),
     ("a real column, but the query forgot the join that provides it",
      "select customer_state, count(*) from marts.fct_orders group by 1"),
+    # Fan-out. The first two are the project's headline failure.
+    ("summing an order measure after joining items",
+     "select round(sum(o.order_value), 2) from marts.fct_orders o "
+     "join marts.fct_order_items i on o.order_key = i.order_key"),
+    ("averaging an order measure after joining items",
+     "select avg(o.days_to_deliver) from marts.fct_orders o "
+     "join marts.fct_order_items i on o.order_key = i.order_key"),
+    ("counting the order key without distinct",
+     "select count(o.order_key) from marts.fct_orders o "
+     "join marts.fct_order_items i on o.order_key = i.order_key"),
+    ("grouping by a category does not undo the fan-out",
+     "select p.category, round(sum(o.order_value), 2) from marts.fct_orders o "
+     "join marts.fct_order_items i on o.order_key = i.order_key "
+     "join marts.dim_products p on i.product_key = p.product_key group by 1"),
+    ("an order measure buried in an expression",
+     "select round(sum(o.order_value - i.freight_price), 2) "
+     "from marts.fct_orders o join marts.fct_order_items i "
+     "on o.order_key = i.order_key"),
+    ("summing a boolean order flag, which counts items",
+     "select sum(case when o.is_late then 1 else 0 end) from marts.fct_orders o "
+     "join marts.fct_order_items i on o.order_key = i.order_key"),
+    ("the same mistake through a using() join",
+     "select round(sum(o.order_value), 2) from marts.fct_orders o "
+     "join marts.fct_order_items i using (order_key)"),
+    ("the same mistake through a natural join",
+     "select round(sum(o.order_value), 2) from marts.fct_orders o "
+     "natural join marts.fct_order_items i"),
 ]
 
 
@@ -144,17 +210,19 @@ def main() -> None:
     layer = load_layer()
     allowed = allowed_tables_from_layer(layer)
     columns = allowed_columns_from_database(DB_PATH)
+    keys = table_keys_from_database(DB_PATH)
     metrics = {m["name"].lower() for m in layer["metrics"]}
     must_fail = MUST_FAIL + [metric_column_case(metrics, columns)]
 
-    print(f"allowlist: {len(allowed)} tables and "
-          f"{sum(len(c) for c in columns.values())} columns\n")
+    print(f"allowlist: {len(allowed)} tables, "
+          f"{sum(len(c) for c in columns.values())} columns, "
+          f"{sum(len(k) for k in keys.values())} keys\n")
 
     wrong = 0
 
     print("MUST PASS")
     for label, sql in MUST_PASS:
-        problems = validate_sql(sql, allowed, columns, metrics)
+        problems = validate_sql(sql, allowed, columns, metrics, keys)
         if problems:
             wrong += 1
             print(f"  WRONG  {label:<22} blocked: {problems[0]}")
@@ -163,7 +231,7 @@ def main() -> None:
 
     print("\nMUST FAIL")
     for label, sql in must_fail:
-        problems = validate_sql(sql, allowed, columns, metrics)
+        problems = validate_sql(sql, allowed, columns, metrics, keys)
         if not problems:
             wrong += 1
             print(f"  WRONG  {label:<22} was allowed through")

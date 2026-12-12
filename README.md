@@ -180,7 +180,10 @@ opens with.
 
 **The bug is identical. Only the column decides what it costs**, because the damage depends on
 whether orders with more items differ on the measured column. That is a reason to catch fan-out
-mechanically rather than hope a prompt prevents it, which is the next piece of work.
+mechanically rather than hope a prompt prevents it, and the guard now does: it measures each
+table's grain from the database and refuses an additive aggregate computed over rows a join has
+duplicated. Across every query this project has produced, that turns 11 confident wrong numbers
+into refusals, ten of them an average taken over duplicated order rows.
 
 ### How the agent fails
 
@@ -221,15 +224,17 @@ layers, and they are not the same kind of thing:
 | One statement, SELECT only | Allowlist |
 | Tables must be declared in the semantic layer | Allowlist |
 | Columns must exist on a table the query reads | Allowlist, read from the database |
+| Additive aggregates must not cross a row-duplicating join | Allowlist, grain measured from the database |
 | File- and network-reading functions refused | Denylist, best effort, never complete |
 
 "Read-only" protects the data, not what a query can *read*: `select read_text('C:/secrets.txt')`
 writes nothing and leaks a file. That is why the last layer exists, and why it is listed last.
-48 test cases prove the guard blocks what it must **and** lets real queries through. A guard
+66 test cases prove the guard blocks what it must **and** lets real queries through. A guard
 that blocks everything passes every attack test and is useless. A second check runs the guard
 over all 40 gold queries and every query the agent has ever got right, and fails if any of them
 is now blocked. Measured across every query this project has produced: 208 that were already correct, none of
-them blocked, and 17 of 18 database errors turned into refusals.
+them blocked, 17 of 18 database errors turned into refusals, and 11 confident wrong numbers
+turned into refusals.
 
 ### The data layer
 
@@ -392,7 +397,7 @@ Run and score the benchmark:
 
 ```bash
 python -m eval.check_guard        # 48 guard cases
-python -m eval.check_columns      # the guard against every query already on record
+python -m eval.check_on_record      # the guard against every query already on record
 python -m eval.check_taxonomy     # failure classifier against real failures
 python -m eval.benchmark --mode semantic
 python -m eval.benchmark --mode schema
@@ -457,11 +462,11 @@ candor/
 
 ## What comes next
 
-- **Measure what the column check changes.** It turns an invented column from a database error
-  into a refusal, which is the right behaviour and, by design, does not move the score. The
-  next run will say how many failures it reaches.
-- **Catch fan-out in the guard**, where it can be checked, rather than in the prompt, where it
-  can only be asked for.
+- **Fan-out through a CTE.** The guard refuses an additive aggregate over a duplicated join, but
+  it cannot follow a column back across a CTE boundary to the table it came from. Closing that
+  needs column lineage, not another rule.
+- **Review the refusals as a group.** The guard now issues refusals of its own, so the question
+  is whether it and the agent's own decision framework draw the line in the same place.
 - **Repeat every condition three times** and report ranges, so per-category differences can be
   claimed rather than only the overall one.
 - **An interface** in front of the command line.
