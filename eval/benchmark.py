@@ -17,12 +17,14 @@ finishes, and one that silently redoes finished work burns the quota it needs.
 import argparse
 import json
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 
 from src.config import DB_PATH, PROJECT_ROOT
+from agent.fingerprint import prompt_fingerprint
 from agent.guard import (allowed_columns_from_database,
                          allowed_tables_from_layer, table_keys_from_database,
                          validate_sql)
@@ -149,6 +151,13 @@ def score_one(question: dict, response, con, allowed: set[str],
         "metrics_used": response.metrics_used,
         "shape_problems": validate_shape(response),
         "sql": response.sql,
+        # What the agent said, not just what it decided. Session 17 tried to
+        # judge whether a refusal was reasonable and could not: the files
+        # recorded that a question was refused and threw away the reason. A
+        # decision without its reason can be counted and cannot be reviewed.
+        "clarifying_question": response.clarifying_question,
+        "refusal_reason": response.refusal_reason,
+        "assumptions": response.assumptions,
     }
 
     # Wrong decision: nothing further to score. A refusal has no SQL to run,
@@ -256,6 +265,14 @@ def main() -> None:
     # something to repeat sixty times.
     keys = table_keys_from_database(DB_PATH)
 
+    # Stamped into every record. A noise floor is the drift between two runs
+    # of the SAME prompt, and without this there is no way to tell from the
+    # files whether two runs were the same condition. Session 17 found the
+    # published noise floor and the files on disk disagreeing, with nothing
+    # recorded that could settle it.
+    fingerprint = prompt_fingerprint(layer)
+    print(f"prompt fingerprint: {fingerprint}")
+
     con = duckdb.connect(str(DB_PATH), read_only=True)
 
     try:
@@ -281,6 +298,9 @@ def main() -> None:
                     "seconds": round(time.perf_counter() - started, 2),
                     "model": provider.name,
                     "mode": args.mode,
+                    "prompt_fingerprint": fingerprint,
+                    "started_utc": datetime.now(timezone.utc).isoformat(
+                        timespec="seconds"),
                 }
                 with open(out_path, "a", encoding="utf-8") as f:
                     f.write(json.dumps(record) + "\n")
@@ -304,6 +324,9 @@ def main() -> None:
                 "mode": args.mode,
                 "model": provider.name,
                 "tag": args.tag,
+                "prompt_fingerprint": fingerprint,
+                "started_utc": datetime.now(timezone.utc).isoformat(
+                    timespec="seconds"),
                 "seconds": meta["seconds"],
                 "prompt_tokens": meta["prompt_tokens"],
                 "output_tokens": meta["output_tokens"],

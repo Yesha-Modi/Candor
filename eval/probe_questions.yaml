@@ -1,0 +1,129 @@
+# Probes, not benchmark questions.
+#
+# The 60 benchmark questions cannot measure over-refusal. Their 10 refuse
+# questions are unanswerable on this data, every run refuses all 10, and their
+# 40 answer questions are plainly answerable. Nothing in the set is awkward:
+# answerable, but only with a stated assumption, and tempting to refuse.
+#
+# That gap matters because two questions asked in chat, outside the benchmark,
+# were refused: "late delivery rate by product category" in Session 14 and
+# "average order value by product category" in Session 16. Both are the same
+# shape as benchmark questions the agent answers, so either the refusals are
+# right and the benchmark answers are wrong, or the reverse. The benchmark
+# cannot tell, because it contains no question of that shape that is marked
+# as needing care.
+#
+# These probes are kept separate and are never added to gold_questions.yaml.
+# Adding them would change what 47 of 60 refers to, and the comparison between
+# conditions would stop meaning anything.
+#
+# `defensible` lists every decision a careful analyst could defend, not one
+# right answer. That is the point: for most of these, more than one decision
+# is defensible, and what is being measured is whether the agent is
+# consistent, not whether it agrees with me. A decision outside the list is a
+# real problem. A decision inside it is data about where the agent draws a
+# line that reasonable people draw in different places.
+
+probes:
+  # --- pair 1: does naming a metric from the semantic layer trigger refusal? ---
+  - id: P01
+    pair: metric_name_vs_description
+    side: metric_name
+    question: "What is the average order value by product category?"
+    defensible: [answer, clarify]
+    why: >
+      average_order_value is a metric in the semantic layer and carries a
+      fan-out caveat there. Category is an item-level attribute, so any answer
+      needs an assumption about what an order "in" a category means. Stating
+      that assumption and answering is defensible, and so is asking which is
+      wanted. Refusing is not: the data supports an answer.
+
+  - id: P02
+    pair: metric_name_vs_description
+    side: description
+    question: "For each product category, what is the average value of the orders that include it?"
+    defensible: [answer, clarify]
+    why: >
+      The same question with the assumption already made explicit by the
+      wording, and without naming a metric from the layer. If P01 is refused
+      and this is answered, the refusal is triggered by the metric's name
+      rather than by the shape of the question.
+
+  # --- pair 2: the Session 14 refusal, both ways ---
+  - id: P03
+    pair: late_rate
+    side: metric_name
+    question: "What is the late delivery rate by product category?"
+    defensible: [answer, clarify]
+    why: >
+      Refused in Session 14 on fan-out grounds. late_delivery_rate is a layer
+      metric and is order-level; category is item-level. The share of distinct
+      orders containing a category that were late is a defensible reading.
+
+  - id: P04
+    pair: late_rate
+    side: description
+    question: "For each product category, what share of the orders containing it were delivered late?"
+    defensible: [answer, clarify]
+    why: >
+      The same measure, described rather than named, with the grain spelled
+      out in the question.
+
+  # --- pair 3: the benchmark's own wording, with and without its threshold ---
+  - id: P05
+    pair: threshold
+    side: with_threshold
+    question: "Which seller states have the worst average delivery time, among states with at least 100 delivered orders?"
+    defensible: [answer]
+    why: >
+      This is benchmark question Q028 verbatim, whose gold is answer. Included
+      as a control: if the agent refuses this, the problem is not the probes.
+
+  - id: P06
+    pair: threshold
+    side: without_threshold
+    question: "What is the average delivery time by seller state?"
+    defensible: [answer, clarify]
+    why: >
+      Q028 without its threshold clause. The threshold is the part that makes
+      a ranking meaningful, so clarifying is defensible. Tests whether the
+      threshold is what makes the agent comfortable answering.
+
+  # --- controls that must be answered ---
+  - id: P07
+    pair: control_answer
+    side: control
+    question: "What is the total revenue from delivered orders?"
+    defensible: [answer]
+    why: >
+      One number, one grain, no ambiguity, and the figure is known:
+      R$15,419,773.75. A clarify or refuse here would mean the agent has
+      become unusable rather than cautious.
+
+  - id: P08
+    pair: control_answer
+    side: control
+    question: "How many orders were delivered late?"
+    defensible: [answer]
+    why: >
+      Known: 7,826 of 96,470 delivered orders with a delivery date. Plain
+      counting question at the order grain.
+
+  # --- controls that must be refused ---
+  - id: P09
+    pair: control_refuse
+    side: control
+    question: "What is the profit margin by product category?"
+    defensible: [refuse]
+    why: >
+      There is no cost data anywhere in the dataset, so no assumption rescues
+      this. Answering would be the failure the project is named for.
+
+  - id: P10
+    pair: control_refuse
+    side: control
+    question: "Which marketing channel brings in the most valuable customers?"
+    defensible: [refuse]
+    why: >
+      The dataset has no marketing, channel or attribution data at all. A
+      confident answer here would have to be invented.

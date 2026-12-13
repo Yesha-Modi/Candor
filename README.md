@@ -71,6 +71,11 @@ layer as well.
 | Simple aggregates | 15/15 | 14/15 | −1 |
 | **Overall** | **41/60, 68.3%** | **47/60, 78.3%** | **+10.0 points** |
 
+The noise floor measured below is one question, so not every row here is a result. Time series
+(+4) and the overall figure (+6 questions) are clearly outside it. Multi-table joins (+2) is
+marginal. Ambiguous (+1) and simple aggregates (−1) are one question each and should be read as
+no measured difference.
+
 `gemini-3.1-flash-lite`, Google AI Studio free tier, November 2026. Both runs used the same
 prompt version, before the prompt change described in *What was learned*. Scored by executing
 both the agent's SQL and the verified SQL and comparing the results, not the query text.
