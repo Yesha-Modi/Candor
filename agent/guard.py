@@ -138,7 +138,9 @@ def table_keys_from_database(db_path) -> dict[str, set[str]]:
 def validate_sql(sql: str, allowed_tables: set[str],
                  allowed_columns: dict[str, set[str]] | None = None,
                  metric_names: set[str] | None = None,
-                 table_keys: dict[str, set[str]] | None = None) -> list[str]:
+                 table_keys: dict[str, set[str]] | None = None,
+                 layer: dict | None = None,
+                 metrics_used=None) -> list[str]:
     """Return a list of reasons the query must not run. Empty means safe.
 
     allowed_tables holds fully qualified lowercase names, e.g.
@@ -212,7 +214,128 @@ def validate_sql(sql: str, allowed_tables: set[str],
         problems += _fanout_problems(statement, cte_names, allowed_columns,
                                      table_keys)
 
+    # Only the blocking half. The filter warnings are returned by
+    # metric_claim_problems to whichever tool wants to report them, because a
+    # warning that reaches this list would block, and the whole point of
+    # calling it a warning is that it must not.
+    if layer and metrics_used:
+        claim_problems, _ = metric_claim_problems(
+            sql, metrics_used, layer, allowed_columns or {})
+        problems += claim_problems
+
     return problems
+
+
+def metric_claim_problems(sql: str, metrics_used, layer: dict,
+                          allowed_columns: dict[str, set[str]]
+                          ) -> tuple[list[str], list[str]]:
+    """Does the SQL compute the metrics the agent says it computed?
+
+    The agent reports `metrics_used` alongside its SQL. Session 17 found a
+    query asked for average order value that returned
+
+        round(avg(item_price), 2) AS average_order_value_by_category
+
+    from fct_order_items alone. Every other rule passes it: one grain, real
+    columns, real tables, nothing duplicated. It is simply a different measure
+    wearing the name of the one that was asked for, and the number it produces
+    is plausible, which is what makes it worse than an error.
+
+    So the claim itself is checked. Two signals, deliberately separated by how
+    confident each one is:
+
+    PROBLEMS, which block. A claimed metric whose table and whose expression's
+    columns are ALL absent from the query. `average_order_value` is `round(avg(order_value), 2)`
+    on marts.fct_orders, so a query claiming it that mentions neither
+    `order_value` nor `fct_orders` is not computing it, whatever it says.
+    Either signal alone is enough to pass, because a metric can legitimately be
+    rebuilt from its parts: an average order value assembled from item rows
+    still touches fct_orders, and `customer_count` is `count(*)` and has no
+    columns to find, so only its table can be looked for.
+
+    WARNINGS, which do not block. Each metric declares its filters, and
+    `revenue` carries `is_delivered`: revenue over all orders is a different
+    number from revenue over delivered ones. But a query can apply the same
+    filter by another route, `status = 'delivered'` rather than `is_delivered`,
+    and blocking that would be refusing a correct query. So a missing filter is
+    reported and not enforced, until there is enough recorded data to know how
+    often it is wrong. A rule with a plausible false positive is a rule that
+    gets switched off.
+    """
+    problems: list[str] = []
+    warnings: list[str] = []
+    if not metrics_used:
+        return problems, warnings
+
+    by_name = {m["name"].lower(): m for m in layer.get("metrics", [])}
+
+    try:
+        statement = sqlglot.parse_one(sql, read="duckdb")
+    except Exception:                                        # noqa: BLE001
+        return problems, warnings          # unparseable is already a problem
+
+    mentioned = {(c.name or "").lower() for c in statement.find_all(exp.Column)}
+    tables = set()
+    for table in statement.find_all(exp.Table):
+        name = table.name.lower()
+        tables.add(name)
+        if table.db:
+            tables.add(f"{table.db.lower()}.{name}")
+
+    for claimed in metrics_used:
+        name = (claimed or "").strip().lower()
+        if not name:
+            continue
+        metric = by_name.get(name)
+        if metric is None:
+            # A name the layer does not define started out as a block, and the
+            # first run over the recorded answers refused a correct one for it:
+            # an answer that scored `match` while reporting `item_price`, which
+            # is a column and not a metric. The number was right and the label
+            # was sloppy. Refusing a correct answer over its metadata is not
+            # what "rather say I don't know than hand you a wrong number" means,
+            # so this reports and does not block. A substantive mismatch, below,
+            # means the computation is wrong and still does.
+            warnings.append(
+                f"the answer claims metric {name!r}, which the semantic layer "
+                f"does not define")
+            continue
+
+        expression = str(metric.get("expression") or "")
+        try:
+            columns = {(c.name or "").lower()
+                       for c in sqlglot.parse_one(expression, read="duckdb")
+                                       .find_all(exp.Column)}
+        except Exception:                                    # noqa: BLE001
+            columns = set()
+        columns.discard("*")
+
+        table = str(metric.get("table") or "").lower()
+        if table and table not in tables and table.split(".")[-1] not in tables:
+            if not (columns & mentioned):
+                where = f" ({expression})" if expression else ""
+                problems.append(
+                    f"the answer claims metric {name!r}{where} but reads "
+                    f"neither {table} nor any column of it: it is computing "
+                    f"something else")
+                continue
+
+        for declared in metric.get("filters") or []:
+            try:
+                filter_columns = {
+                    (c.name or "").lower()
+                    for c in sqlglot.parse_one(str(declared), read="duckdb")
+                                    .find_all(exp.Column)}
+            except Exception:                                # noqa: BLE001
+                filter_columns = {str(declared).split()[0].lower()}
+            filter_columns.discard("*")
+            if filter_columns and not (filter_columns & mentioned):
+                warnings.append(
+                    f"metric {name!r} declares the filter {declared!r} and the "
+                    f"query does not mention "
+                    f"{', '.join(sorted(filter_columns))}")
+
+    return problems, warnings
 
 
 def _alias_map(tables, cte_names: set[str],

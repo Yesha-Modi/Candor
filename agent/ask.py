@@ -78,6 +78,8 @@ def main() -> None:
             allowed_columns_from_database(DB_PATH),
             {m["name"].lower() for m in layer["metrics"]},
             table_keys_from_database(DB_PATH),
+            layer,
+            response.metrics_used,
         )
 
         if blocked:

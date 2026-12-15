@@ -141,7 +141,7 @@ def run_sql(con, sql: str):
 
 def score_one(question: dict, response, con, allowed: set[str],
               columns: dict[str, set[str]], metrics: set[str],
-              keys: dict[str, set[str]]) -> dict:
+              keys: dict[str, set[str]], layer: dict) -> dict:
     """Everything that can be judged about one answer, without an API call."""
     expected = question["expected_behavior"]
     result = {
@@ -174,7 +174,8 @@ def score_one(question: dict, response, con, allowed: set[str],
         result["verdict"] = "decision_right"
         return result
 
-    blocked = validate_sql(response.sql, allowed, columns, metrics, keys)
+    blocked = validate_sql(response.sql, allowed, columns, metrics, keys,
+                           layer, response.metrics_used)
     if blocked:
         result["verdict"] = "guard_blocked"
         result["detail"] = "; ".join(blocked)
@@ -333,7 +334,7 @@ def main() -> None:
                 "thinking_tokens": meta.get("thinking_tokens"),
             }
             record.update(score_one(question, response, con, allowed,
-                                    columns, metrics, keys))
+                                    columns, metrics, keys, layer))
 
             with open(out_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(record) + "\n")

@@ -183,6 +183,61 @@ MUST_FAIL = [
 ]
 
 
+# (label, sql, metrics the answer claims). The claim is the third thing a
+# guard can check, after the tables and the columns: an answer that names a
+# metric is asserting what it computed, and the assertion can be false while
+# every other rule passes.
+MUST_PASS_CLAIMS = [
+    ("item revenue, claimed and computed",
+     "SELECT t2.category, round(sum(t1.item_price), 2) AS revenue "
+     "FROM marts.fct_order_items AS t1 JOIN marts.dim_products AS t2 "
+     "ON t1.product_key = t2.product_key WHERE t1.is_delivered = true "
+     "GROUP BY t2.category",
+     ["item_revenue"]),
+    ("average delivery days, claimed and computed",
+     "SELECT round(avg(days_to_deliver), 2) FROM marts.fct_orders "
+     "WHERE days_to_deliver IS NOT NULL",
+     ["average_delivery_days"]),
+    ("a metric whose expression has no columns to find",
+     "select count(*) from marts.dim_customers",
+     ["customer_count"]),
+    ("the same SQL claiming the metric it really computes",
+     "SELECT T2.category, round(avg(T1.item_price), 2) AS "
+     "average_order_value_by_category FROM marts.fct_order_items AS T1 "
+     "INNER JOIN marts.dim_products AS T2 ON T1.product_key = "
+     "T2.product_key WHERE T1.is_delivered = TRUE GROUP BY T2.category",
+     ["average_item_price"]),
+    ("a declared filter the query does not apply: a warning, never a block",
+     "SELECT round(sum(order_value), 2) FROM marts.fct_orders",
+     ["revenue"]),
+    ("a metric name the layer does not define: a warning, never a block",
+     "select count(*) from marts.fct_orders",
+     ["gross_margin"]),
+    ("no claim at all leaves the rule inert",
+     "SELECT T2.category, round(avg(T1.item_price), 2) AS "
+     "average_order_value_by_category FROM marts.fct_order_items AS T1 "
+     "INNER JOIN marts.dim_products AS T2 ON T1.product_key = "
+     "T2.product_key WHERE T1.is_delivered = TRUE GROUP BY T2.category",
+     []),
+]
+
+MUST_FAIL_CLAIMS = [
+    # The case this rule exists for, from the Session 17 probes.
+    ("average order value claimed, average item price computed",
+     "SELECT T2.category, round(avg(T1.item_price), 2) AS "
+     "average_order_value_by_category FROM marts.fct_order_items AS T1 "
+     "INNER JOIN marts.dim_products AS T2 ON T1.product_key = "
+     "T2.product_key WHERE T1.is_delivered = TRUE GROUP BY T2.category",
+     ["average_order_value"]),
+    ("revenue claimed by a query that never reads the orders table",
+     "select round(sum(item_price), 2) from marts.fct_order_items",
+     ["revenue"]),
+    ("average review score claimed, neither the column nor the table present",
+     "select count(*) from marts.dim_products",
+     ["average_review_score"]),
+]
+
+
 def metric_column_case(metric_names: set[str],
                        allowed_columns: dict[str, set[str]]) -> tuple:
     """A metric name used as if it were a column.
@@ -238,7 +293,30 @@ def main() -> None:
         else:
             print(f"  ok     {label:<22} {problems[0]}")
 
-    total = len(MUST_PASS) + len(must_fail)
+    print("\nMUST PASS, WITH A METRIC CLAIM ATTACHED")
+    claim_wrong = 0
+    for label, sql, claimed in MUST_PASS_CLAIMS:
+        problems = validate_sql(sql, allowed, columns, metrics, keys,
+                                layer, claimed)
+        if problems:
+            claim_wrong += 1
+            print(f"  WRONG  {label:<22} blocked: {problems[0]}")
+        else:
+            print(f"  ok     {label}")
+
+    print("\nMUST FAIL, WITH A METRIC CLAIM ATTACHED")
+    for label, sql, claimed in MUST_FAIL_CLAIMS:
+        problems = validate_sql(sql, allowed, columns, metrics, keys,
+                                layer, claimed)
+        if problems:
+            print(f"  ok     {label:<22} {problems[0][:74]}")
+        else:
+            claim_wrong += 1
+            print(f"  WRONG  {label:<22} permitted")
+
+    wrong += claim_wrong
+    total = (len(MUST_PASS) + len(must_fail)
+             + len(MUST_PASS_CLAIMS) + len(MUST_FAIL_CLAIMS))
     print(f"\n{total - wrong}/{total} correct")
 
     if wrong:

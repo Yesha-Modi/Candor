@@ -34,8 +34,8 @@ from collections import Counter
 from pathlib import Path
 
 from agent.guard import (allowed_columns_from_database,
-                         allowed_tables_from_layer, table_keys_from_database,
-                         validate_sql)
+                         allowed_tables_from_layer, metric_claim_problems,
+                         table_keys_from_database, validate_sql)
 from agent.prompt import load_layer
 from eval.run_gold import load_questions
 from src.config import DB_PATH, PROJECT_ROOT
@@ -162,6 +162,35 @@ def main() -> None:
             print(f"    {n}x  {reason}")
     else:
         print("  no wrong-number records on file")
+
+    print()
+    print("METRIC CLAIMS  (does the SQL compute what the answer says it did)")
+    # Every run ever recorded carries metrics_used, so this reads back over
+    # all of them. No API calls: the claim and the SQL are both already on
+    # disk, and nobody has ever compared them.
+    claimed = mismatched = warned = 0
+    by_reason: Counter = Counter()
+    for record in all_records:
+        if not record.get("sql") or not record.get("metrics_used"):
+            continue
+        claimed += 1
+        problems, cautions = metric_claim_problems(
+            record["sql"], record["metrics_used"], layer, columns)
+        if problems:
+            mismatched += 1
+            by_reason[problems[0]] += 1
+            print(f"  MISMATCH  {record['_run']}  {record['id']}  "
+                  f"{record.get('verdict')}")
+            print(f"            {problems[0]}")
+        if cautions:
+            warned += 1
+    if claimed:
+        print(f"  {claimed - mismatched}/{claimed} answers compute the metric "
+              f"they claim")
+        print(f"  {warned}/{claimed} do not apply a filter their metric "
+              f"declares (reported, not blocked)")
+    else:
+        print("  no records carry both SQL and a metric claim")
 
     print()
     if false_positives:

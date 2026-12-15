@@ -85,8 +85,11 @@ def main() -> None:
     keys = table_keys_from_database(DB_PATH)
     metrics = {m["name"].lower() for m in layer["metrics"]}
 
-    def guard(sql: str | None) -> list[str]:
-        return validate_sql(sql, allowed, columns, metrics, keys) if sql else []
+    def guard(sql: str | None, claimed=None) -> list[str]:
+        if not sql:
+            return []
+        return validate_sql(sql, allowed, columns, metrics, keys,
+                            layer, claimed)
 
     if args.recheck:
         files = sorted(PROBE_DIR.glob("*.jsonl"))
@@ -100,7 +103,7 @@ def main() -> None:
             if not line:
                 continue
             record = json.loads(line)
-            problems = guard(record.get("sql"))
+            problems = guard(record.get("sql"), record.get("metrics_used"))
             mark = "BLOCKED" if problems else "clean  "
             print(f"  {record['id']}  {record['decision']:8} {mark} "
                   f"{record['question'][:52]}")
@@ -157,7 +160,7 @@ def main() -> None:
                 metrics_used=response.metrics_used,
                 confidence=response.confidence, model=meta.get("provider"),
             ))
-            blocked = guard(response.sql)
+            blocked = guard(response.sql, response.metrics_used)
             records[-1]["guard_problems"] = blocked
             mark = "  " if decision in probe["defensible"] else "<-"
             flag = "  GUARD BLOCKED" if blocked else ""
