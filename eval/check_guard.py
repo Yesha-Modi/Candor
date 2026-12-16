@@ -213,6 +213,48 @@ MUST_PASS_CLAIMS = [
     ("a metric name the layer does not define: a warning, never a block",
      "select count(*) from marts.fct_orders",
      ["gross_margin"]),
+    # count(*) over a fanned-out join. The exemption stands wherever nothing
+    # says which table's rows were meant to be counted.
+    ("the same count claiming the table it really counts",
+     "SELECT count(*) " "FROM marts.fct_orders AS o JOIN marts.fct_order_items AS i "
+     "ON o.order_key = i.order_key",
+     ["items_sold"]),
+    ("count distinct the key, claiming the order count",
+     "SELECT count(distinct o.order_key) " "FROM marts.fct_orders AS o JOIN marts.fct_order_items AS i "
+     "ON o.order_key = i.order_key",
+     ["order_count"]),
+    ("a bare count beside a count distinct of the key",
+     "SELECT count(distinct o.order_key), count(*) " "FROM marts.fct_orders AS o JOIN marts.fct_order_items AS i "
+     "ON o.order_key = i.order_key",
+     ["order_count"]),
+    ("count(*) with no join to fan anything out",
+     "select count(*) from marts.fct_orders",
+     ["order_count"]),
+    ("a claimed metric that is not a count",
+     "SELECT count(*) " "FROM marts.fct_orders AS o JOIN marts.fct_order_items AS i "
+     "ON o.order_key = i.order_key",
+     ["revenue"]),
+    ("a dimension join that does not fan the dimension out",
+     "SELECT count(*) FROM marts.fct_orders o JOIN marts.dim_customers c "
+     "ON o.customer_key = c.customer_key",
+     ["order_count"]),
+    # Session 18 made these three blocking errors. Session 19 ran that rule
+    # over the 208 recorded answers that are known to be correct and it
+    # refused one of them, so they warn now. The mismatch they describe is
+    # real and is reported by eval/check_on_record.py; it is not reliable
+    # enough to refuse an answer over.
+    ("a mismatched claim on SQL that computes something else: warns, never blocks",
+     "SELECT T2.category, round(avg(T1.item_price), 2) AS "
+     "average_order_value_by_category FROM marts.fct_order_items AS T1 "
+     "INNER JOIN marts.dim_products AS T2 ON T1.product_key = "
+     "T2.product_key WHERE T1.is_delivered = TRUE GROUP BY T2.category",
+     ["average_order_value"]),
+    ("revenue claimed by a query that never reads the orders table: warns",
+     "select round(sum(item_price), 2) from marts.fct_order_items",
+     ["revenue"]),
+    ("a claim with neither its column nor its table present: warns",
+     "select count(*) from marts.dim_products",
+     ["average_review_score"]),
     ("no claim at all leaves the rule inert",
      "SELECT T2.category, round(avg(T1.item_price), 2) AS "
      "average_order_value_by_category FROM marts.fct_order_items AS T1 "
@@ -222,19 +264,26 @@ MUST_PASS_CLAIMS = [
 ]
 
 MUST_FAIL_CLAIMS = [
-    # The case this rule exists for, from the Session 17 probes.
-    ("average order value claimed, average item price computed",
-     "SELECT T2.category, round(avg(T1.item_price), 2) AS "
-     "average_order_value_by_category FROM marts.fct_order_items AS T1 "
-     "INNER JOIN marts.dim_products AS T2 ON T1.product_key = "
-     "T2.product_key WHERE T1.is_delivered = TRUE GROUP BY T2.category",
-     ["average_order_value"]),
-    ("revenue claimed by a query that never reads the orders table",
-     "select round(sum(item_price), 2) from marts.fct_order_items",
-     ["revenue"]),
-    ("average review score claimed, neither the column nor the table present",
-     "select count(*) from marts.dim_products",
-     ["average_review_score"]),
+    # The gap Session 16 documented and Session 17 then found in the wild.
+    ("count(*) over the item join while claiming to count orders",
+     "SELECT count(*) " "FROM marts.fct_orders AS o JOIN marts.fct_order_items AS i "
+     "ON o.order_key = i.order_key",
+     ["order_count"]),
+    ("a rate built from two bare counts, claiming the order-level rate",
+     "SELECT p.category, round(100.0 * count(*) filter (where o.is_late) "
+     "/ count(*), 2) AS late_delivery_rate "
+     "FROM marts.fct_orders AS o JOIN marts.fct_order_items AS i "
+     "ON o.order_key = i.order_key" " JOIN marts.dim_products p "
+     "ON i.product_key = p.product_key WHERE o.is_delivered GROUP BY 1",
+     ["late_delivery_rate"]),
+    ("counting orders while claiming to count customers",
+     "SELECT count(*) FROM marts.dim_customers c JOIN marts.fct_orders o "
+     "ON c.customer_key = o.customer_key",
+     ["customer_count"]),
+    ("the delivered order count, counted at the item grain",
+     "SELECT count(*) " "FROM marts.fct_orders AS o JOIN marts.fct_order_items AS i "
+     "ON o.order_key = i.order_key" " WHERE o.is_delivered",
+     ["delivered_order_count"]),
 ]
 
 

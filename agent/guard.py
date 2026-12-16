@@ -211,24 +211,23 @@ def validate_sql(sql: str, allowed_tables: set[str],
                                      metric_names or set())
 
     if allowed_columns and table_keys:
-        problems += _fanout_problems(statement, cte_names, allowed_columns,
-                                     table_keys)
+        problems += _fanout_problems(
+            statement, cte_names, allowed_columns, table_keys,
+            counted_tables_from_claims(metrics_used, layer or {}))
 
-    # Only the blocking half. The filter warnings are returned by
-    # metric_claim_problems to whichever tool wants to report them, because a
-    # warning that reaches this list would block, and the whole point of
-    # calling it a warning is that it must not.
-    if layer and metrics_used:
-        claim_problems, _ = metric_claim_problems(
-            sql, metrics_used, layer, allowed_columns or {})
-        problems += claim_problems
+    # metric_claim_notes is deliberately NOT called here: nothing it
+    # returns blocks any more, so calling it from the block path would be dead
+    # code pretending to be a rule. eval/check_on_record.py calls it directly
+    # and reports what it finds. The claim is still used above, by
+    # counted_tables_from_claims, which does block and has no false positives
+    # on the recorded answers.
 
     return problems
 
 
-def metric_claim_problems(sql: str, metrics_used, layer: dict,
-                          allowed_columns: dict[str, set[str]]
-                          ) -> tuple[list[str], list[str]]:
+def metric_claim_notes(sql: str, metrics_used, layer: dict,
+                       allowed_columns: dict[str, set[str]]
+                       ) -> tuple[list[str], list[str]]:
     """Does the SQL compute the metrics the agent says it computed?
 
     The agent reports `metrics_used` alongside its SQL. Session 17 found a
@@ -244,8 +243,25 @@ def metric_claim_problems(sql: str, metrics_used, layer: dict,
     So the claim itself is checked. Two signals, deliberately separated by how
     confident each one is:
 
-    PROBLEMS, which block. A claimed metric whose table and whose expression's
-    columns are ALL absent from the query. `average_order_value` is `round(avg(order_value), 2)`
+    NOTHING HERE BLOCKS ANY MORE, and that is a finding rather than a
+    retreat. Session 18 made a substantive mismatch a blocking error on the
+    strength of one real catch. Session 19 ran it over the 208 recorded
+    answers that are known to be correct and it refused one of them:
+
+        prefix / Q025 / value_mismatch  claims freight_cost, computes
+                                        item-level freight -> WRONG answer
+        3.5    / Q025 / match           claims freight_cost, computes
+                                        item-level freight -> RIGHT answer
+
+    The same claim, the same shape of SQL, the same rule message, and one of
+    the answers is right. No SQL-level signal separates them, so there is no
+    narrower blocking version to retreat to. On real data the rule is right
+    half the time, which is not a guard, and `metrics_used` turns out to be
+    metadata the agent is casual about rather than a promise it keeps.
+
+    So the mismatch is reported and never enforced. The signal is real and it
+    found a genuine silent error; it is not reliable enough to refuse an
+    answer over. Everything below returns warnings. `average_order_value` is `round(avg(order_value), 2)`
     on marts.fct_orders, so a query claiming it that mentions neither
     `order_value` nor `fct_orders` is not computing it, whatever it says.
     Either signal alone is enough to pass, because a metric can legitimately be
@@ -262,17 +278,20 @@ def metric_claim_problems(sql: str, metrics_used, layer: dict,
     often it is wrong. A rule with a plausible false positive is a rule that
     gets switched off.
     """
-    problems: list[str] = []
-    warnings: list[str] = []
+    # (claims the SQL does not support, declared filters the SQL omits). Two
+    # lists because they answer two different questions, and the name no
+    # longer says "problems" because nothing here stops a query.
+    claim_notes: list[str] = []
+    filter_notes: list[str] = []
     if not metrics_used:
-        return problems, warnings
+        return claim_notes, filter_notes
 
     by_name = {m["name"].lower(): m for m in layer.get("metrics", [])}
 
     try:
         statement = sqlglot.parse_one(sql, read="duckdb")
     except Exception:                                        # noqa: BLE001
-        return problems, warnings          # unparseable is already a problem
+        return claim_notes, filter_notes   # unparseable is already a problem
 
     mentioned = {(c.name or "").lower() for c in statement.find_all(exp.Column)}
     tables = set()
@@ -296,7 +315,7 @@ def metric_claim_problems(sql: str, metrics_used, layer: dict,
             # what "rather say I don't know than hand you a wrong number" means,
             # so this reports and does not block. A substantive mismatch, below,
             # means the computation is wrong and still does.
-            warnings.append(
+            claim_notes.append(
                 f"the answer claims metric {name!r}, which the semantic layer "
                 f"does not define")
             continue
@@ -314,7 +333,7 @@ def metric_claim_problems(sql: str, metrics_used, layer: dict,
         if table and table not in tables and table.split(".")[-1] not in tables:
             if not (columns & mentioned):
                 where = f" ({expression})" if expression else ""
-                problems.append(
+                claim_notes.append(
                     f"the answer claims metric {name!r}{where} but reads "
                     f"neither {table} nor any column of it: it is computing "
                     f"something else")
@@ -330,12 +349,12 @@ def metric_claim_problems(sql: str, metrics_used, layer: dict,
                 filter_columns = {str(declared).split()[0].lower()}
             filter_columns.discard("*")
             if filter_columns and not (filter_columns & mentioned):
-                warnings.append(
+                filter_notes.append(
                     f"metric {name!r} declares the filter {declared!r} and the "
                     f"query does not mention "
                     f"{', '.join(sorted(filter_columns))}")
 
-    return problems, warnings
+    return claim_notes, filter_notes
 
 
 def _alias_map(tables, cte_names: set[str],
@@ -364,9 +383,53 @@ IDEMPOTENT_AGGREGATES = {"MIN", "MAX", "ANY_VALUE", "ARBITRARY", "BOOL_OR",
                          "BOOL_AND", "EVERY"}
 
 
+def counted_tables_from_claims(metrics_used, layer: dict) -> set[str]:
+    """Tables whose rows the answer claims to be counting.
+
+    Session 16 exempted a bare `count(*)` from the fan-out rule, and wrote
+    down why: `count(*)` over an orders-to-items join is how you correctly
+    count line items, and it is also how you wrongly count orders, and nothing
+    in the SQL says which was meant. Session 17 then found the wrong one in
+    the wild, a late delivery rate built from `count(*) filter (where is_late)
+    / count(*)` over that join, which is item-weighted and presented as an
+    order rate.
+
+    The claim is what says which was meant. `order_count` is `count(*)` on
+    marts.fct_orders and `items_sold` is `count(*)` on marts.fct_order_items:
+    the same SQL, counting different things, and the answer names which one it
+    believes it computed. So the exemption is not removed, it is narrowed to
+    the case where nothing disambiguates it.
+
+    One consequence worth stating: this needs a metric claim, so it can only
+    fire in the semantic-layer condition. Under bare schema there are no
+    metrics to claim and the ambiguity is irreducible. The layer does not only
+    make answers better, it makes a class of error detectable that is
+    otherwise invisible.
+    """
+    tables: set[str] = set()
+    if not metrics_used:
+        return tables
+    by_name = {m["name"].lower(): m for m in layer.get("metrics", [])}
+    for claimed in metrics_used:
+        metric = by_name.get((claimed or "").strip().lower())
+        if not metric:
+            continue
+        expression = str(metric.get("expression") or "")
+        try:
+            parsed = sqlglot.parse_one(expression, read="duckdb")
+        except Exception:                                    # noqa: BLE001
+            continue
+        bare = [c for c in parsed.find_all(exp.Count)
+                if c.this is None or isinstance(c.this, exp.Star)]
+        if bare and metric.get("table"):
+            tables.add(str(metric["table"]).lower())
+    return tables
+
+
 def _fanout_problems(statement, cte_names: set[str],
                      allowed_columns: dict[str, set[str]],
-                     table_keys: dict[str, set[str]]) -> list[str]:
+                     table_keys: dict[str, set[str]],
+                     counted_tables: set[str] | None = None) -> list[str]:
     """Aggregates computed over rows a join has duplicated.
 
     Joining fct_orders to fct_order_items on order_key multiplies each order
@@ -457,6 +520,34 @@ def _fanout_problems(statement, cte_names: set[str],
 
         if not fanned:
             continue
+
+        # A bare count(*) over a fanned-out table, in an answer that claims to
+        # be counting that table's rows. The claim is the only thing that can
+        # tell this apart from a correct count of the finer table, so without
+        # one the exemption stands.
+        for fanned_table in sorted(set(fanned) & set(counted_tables or ())):
+            keys_of = table_keys.get(fanned_table, set())
+            deduplicated = any(
+                isinstance(a, exp.Distinct)
+                and any((c.name or "").lower() in keys_of
+                        for c in a.find_all(exp.Column))
+                for count in own(exp.Count)
+                for a in count.args.values())
+            if deduplicated:
+                continue          # the query shows it knows how to dedupe
+            bare_counts = [c for c in own(exp.Count)
+                           if c.this is None or isinstance(c.this, exp.Star)]
+            if not bare_counts:
+                continue
+            key = (fanned_table, "count(*)")
+            if key in seen:
+                continue
+            seen.add(key)
+            problems.append(
+                f"count(*) counts rows of the join to {fanned[fanned_table]}, "
+                f"not rows of {fanned_table}, and the answer claims a metric "
+                f"that counts {fanned_table}: count distinct its key, or "
+                f"aggregate at that grain first")
 
         for aggregate in own(exp.AggFunc):
             name = aggregate.sql_name().upper()

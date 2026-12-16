@@ -34,7 +34,7 @@ from collections import Counter
 from pathlib import Path
 
 from agent.guard import (allowed_columns_from_database,
-                         allowed_tables_from_layer, metric_claim_problems,
+                         allowed_tables_from_layer, metric_claim_notes,
                          table_keys_from_database, validate_sql)
 from agent.prompt import load_layer
 from eval.run_gold import load_questions
@@ -79,8 +79,17 @@ def main() -> None:
     keys = table_keys_from_database(DB_PATH)
     metrics = {m["name"].lower() for m in layer["metrics"]}
 
-    def check(sql):
-        return validate_sql(sql, allowed, columns, metrics, keys)
+    def check(sql, claimed=None):
+        """The whole guard, including the rules that need the answer's claim.
+
+        Gold queries have no claim and get None, so the claim-dependent rules
+        are inert for them. Agent queries carry the claim they were recorded
+        with, which is what makes the previously-correct group a real test of
+        those rules rather than a formality: if one of the 208 is blocked, the
+        rule is wrong.
+        """
+        return validate_sql(sql, allowed, columns, metrics, keys,
+                            layer, claimed)
 
     print(f"{len(columns)} tables, "
           f"{sum(len(c) for c in columns.values())} columns, "
@@ -113,7 +122,7 @@ def main() -> None:
         if record.get("verdict") not in CORRECT_VERDICTS or not record.get("sql"):
             continue
         right += 1
-        problems = check(record["sql"])
+        problems = check(record["sql"], record.get("metrics_used"))
         if problems:
             wrongly_blocked += 1
             false_positives += 1
@@ -128,7 +137,7 @@ def main() -> None:
         if record.get("verdict") != "sql_error" or not record.get("sql"):
             continue
         errors += 1
-        problems = check(record["sql"])
+        problems = check(record["sql"], record.get("metrics_used"))
         if problems:
             caught[problems[0]] += 1
         else:
@@ -151,7 +160,7 @@ def main() -> None:
         if record.get("verdict") not in SILENT_VERDICTS or not record.get("sql"):
             continue
         silent += 1
-        problems = check(record["sql"])
+        problems = check(record["sql"], record.get("metrics_used"))
         if problems:
             refused += 1
             reasons[problems[0]] += 1
@@ -165,6 +174,8 @@ def main() -> None:
 
     print()
     print("METRIC CLAIMS  (does the SQL compute what the answer says it did)")
+    print("  Reported, never blocking. On the recorded answers this rule is")
+    print("  right about half the time: see Session 19.")
     # Every run ever recorded carries metrics_used, so this reads back over
     # all of them. No API calls: the claim and the SQL are both already on
     # disk, and nobody has ever compared them.
@@ -174,15 +185,16 @@ def main() -> None:
         if not record.get("sql") or not record.get("metrics_used"):
             continue
         claimed += 1
-        problems, cautions = metric_claim_problems(
+        claim_notes, filter_notes = metric_claim_notes(
             record["sql"], record["metrics_used"], layer, columns)
-        if problems:
+        if claim_notes:
             mismatched += 1
-            by_reason[problems[0]] += 1
+            by_reason[claim_notes[0]] += 1
             print(f"  MISMATCH  {record['_run']}  {record['id']}  "
                   f"{record.get('verdict')}")
-            print(f"            {problems[0]}")
-        if cautions:
+            for note in claim_notes:
+                print(f"            {note}")
+        if filter_notes:
             warned += 1
     if claimed:
         print(f"  {claimed - mismatched}/{claimed} answers compute the metric "
