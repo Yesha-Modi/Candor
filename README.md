@@ -230,16 +230,24 @@ layers, and they are not the same kind of thing:
 | Tables must be declared in the semantic layer | Allowlist |
 | Columns must exist on a table the query reads | Allowlist, read from the database |
 | Additive aggregates must not cross a row-duplicating join | Allowlist, grain measured from the database |
+| `count(*)` must not count rows a join has duplicated | Allowlist, and it needs the answer's own metric claim |
+| The metric an answer claims must match the SQL | **Reported, not enforced.** Right about half the time on recorded answers, so it informs and never refuses |
 | File- and network-reading functions refused | Denylist, best effort, never complete |
 
 "Read-only" protects the data, not what a query can *read*: `select read_text('C:/secrets.txt')`
 writes nothing and leaks a file. That is why the last layer exists, and why it is listed last.
-66 test cases prove the guard blocks what it must **and** lets real queries through. A guard
+86 test cases prove the guard blocks what it must **and** lets real queries through. A guard
 that blocks everything passes every attack test and is useless. A second check runs the guard
 over all 40 gold queries and every query the agent has ever got right, and fails if any of them
 is now blocked. Measured across every query this project has produced: 208 that were already correct, none of
 them blocked, 17 of 18 database errors turned into refusals, and 11 confident wrong numbers
 turned into refusals.
+
+Every benchmark run records a fingerprint of the prompt: a hash of the template, the semantic
+layer rendered into it, the schema listing, and the response schema's field descriptions. Two
+runs with the same fingerprint saw the same prompt and can be compared; two with different
+fingerprints cannot, whatever the files are called. The noise floor depends on that word "same",
+and before the fingerprint existed nothing in the files recorded it.
 
 ### The data layer
 
@@ -401,9 +409,11 @@ python -m agent.ask "Which product category generated the most revenue from item
 Run and score the benchmark:
 
 ```bash
-python -m eval.check_guard        # 48 guard cases
-python -m eval.check_on_record      # the guard against every query already on record
+python -m eval.check_guard        # 86 guard cases
+python -m eval.check_on_record    # the guard against every query already on record
 python -m eval.check_taxonomy     # failure classifier against real failures
+python -m eval.decisions          # every ANSWER/CLARIFY/REFUSE side by side, across runs
+python -m eval.probe              # ten probes for questions the benchmark cannot ask
 python -m eval.benchmark --mode semantic
 python -m eval.benchmark --mode schema
 python -m eval.compare
@@ -443,6 +453,7 @@ candor/
 │   ├── prompt.py           build the prompt: semantic or schema-only
 │   ├── provider.py         the model call: timeout, retries, token budget
 │   ├── guard.py            syntax-tree checks before any SQL runs
+│   ├── fingerprint.py      a hash of everything the model is shown
 │   └── schema.py           the structured response
 ├── semantic/
 │   └── semantic_layer.yaml metrics, dimensions, joins, unavailable subjects
@@ -452,9 +463,12 @@ candor/
 │   ├── score.py            compare results, judge labels
 │   ├── taxonomy.py         name every failure from its SQL
 │   ├── compare.py          every run side by side
+│   ├── decisions.py        every decision across runs, and what it cannot measure
+│   ├── probe.py            questions the benchmark deliberately does not contain
 │   ├── make_charts.py      the charts in this README
 │   └── check_*.py          tests for the guard and the classifier
 ├── results/                every benchmark run, committed as evidence
+├── probes/                 probe runs, kept apart from the benchmark on purpose
 ├── checks/                 saved one-off verification queries
 ├── src/                    ingestion, profiling, ad-hoc SQL
 ├── transform/              dbt project: staging, marts, tests, seeds
@@ -470,8 +484,11 @@ candor/
 - **Fan-out through a CTE.** The guard refuses an additive aggregate over a duplicated join, but
   it cannot follow a column back across a CTE boundary to the table it came from. Closing that
   needs column lineage, not another rule.
-- **Review the refusals as a group.** The guard now issues refusals of its own, so the question
-  is whether it and the agent's own decision framework draw the line in the same place.
+- **Report the model comparison by failure mode, not only by score.** Reviewing every decision
+  across runs showed `gemini-3.5-flash-lite` refusing four ambiguous questions and one answerable
+  one where `3.1-flash-lite` refuses one. Scoring five questions lower *by refusing what the
+  stronger model answers* is a different kind of worse than getting more numbers wrong, and this
+  README currently reports only the score.
 - **Repeat every condition three times** and report ranges, so per-category differences can be
   claimed rather than only the overall one.
 - **An interface** in front of the command line.
