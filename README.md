@@ -5,6 +5,7 @@
 Ask a business question in plain English. Get the SQL, the answer, and the assumptions behind
 it. Or a clarifying question. Or a refusal with the reason.
 
+[![Try it live](https://img.shields.io/badge/Try_it_live-no_API_key_needed-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://yesha-candor.streamlit.app/)
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![dbt Core](https://img.shields.io/badge/dbt-Core-FF694B?style=for-the-badge&logo=dbt&logoColor=white)](https://docs.getdbt.com/)
 [![DuckDB](https://img.shields.io/badge/DuckDB-Warehouse-FFF000?style=for-the-badge&logo=duckdb&logoColor=yellow)](https://duckdb.org/)
@@ -14,6 +15,10 @@ it. Or a clarifying question. Or a refusal with the reason.
 <p align="center">
   <img src="docs/img/demo.gif" alt="Asked which product category earned the most revenue, CANDOR returns the SQL and the figure. Asked for profit margin, it refuses and explains that the dataset has no cost data." width="820">
 </p>
+
+**[Paste a query and watch it get refused.](https://yesha-candor.streamlit.app/)** The guard runs
+in your browser with no install and no API key. The same app lists all 437 answers the agent has
+given across eight runs, failures included, each one re-checked against the current guard.
 
 ---
 
