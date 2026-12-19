@@ -1,0 +1,135 @@
+{
+ "written_utc": "2026-12-19T00:26:52+00:00",
+ "prompt_fingerprint": "637f4b6d3657",
+ "allowed_tables": [
+  "marts.dim_customers",
+  "marts.dim_dates",
+  "marts.dim_products",
+  "marts.dim_sellers",
+  "marts.fct_order_items",
+  "marts.fct_orders"
+ ],
+ "columns": {
+  "marts.dim_customers": [
+   "customer_city",
+   "customer_key",
+   "customer_state",
+   "first_order_at",
+   "is_repeat_customer",
+   "last_order_at",
+   "latitude",
+   "longitude",
+   "order_count",
+   "zip_code_prefix"
+  ],
+  "marts.dim_dates": [
+   "date_key",
+   "day_name",
+   "day_of_month",
+   "is_weekend",
+   "month",
+   "month_name",
+   "month_start",
+   "quarter",
+   "quarter_start",
+   "year"
+  ],
+  "marts.dim_products": [
+   "category",
+   "category_portuguese",
+   "description_length",
+   "name_length",
+   "photo_count",
+   "product_key",
+   "volume_cm3",
+   "weight_grams"
+  ],
+  "marts.dim_sellers": [
+   "latitude",
+   "longitude",
+   "seller_city",
+   "seller_key",
+   "seller_state",
+   "zip_code_prefix"
+  ],
+  "marts.fct_order_items": [
+   "customer_key",
+   "freight_price",
+   "is_delivered",
+   "item_number",
+   "item_price",
+   "item_total",
+   "order_date",
+   "order_item_key",
+   "order_key",
+   "product_key",
+   "seller_key",
+   "status"
+  ],
+  "marts.fct_orders": [
+   "amount_paid",
+   "approved_at",
+   "customer_key",
+   "days_to_deliver",
+   "days_to_ship",
+   "days_vs_estimate",
+   "delivered_at",
+   "distinct_product_count",
+   "estimated_delivery_at",
+   "freight_value",
+   "is_cancelled",
+   "is_delivered",
+   "is_late",
+   "item_count",
+   "items_value",
+   "max_installments",
+   "order_date",
+   "order_key",
+   "order_value",
+   "payment_count",
+   "purchased_at",
+   "review_count",
+   "review_score",
+   "seller_count",
+   "shipped_at",
+   "status",
+   "worst_review_score"
+  ]
+ },
+ "keys": {
+  "marts.dim_customers": [
+   "customer_key"
+  ],
+  "marts.dim_dates": [
+   "date_key"
+  ],
+  "marts.dim_products": [
+   "product_key"
+  ],
+  "marts.dim_sellers": [
+   "seller_key"
+  ],
+  "marts.fct_order_items": [
+   "order_item_key"
+  ],
+  "marts.fct_orders": [
+   "order_key"
+  ]
+ },
+ "metric_names": [
+  "average_delivery_days",
+  "average_item_price",
+  "average_order_value",
+  "average_review_score",
+  "cancelled_order_count",
+  "customer_count",
+  "delivered_order_count",
+  "freight_cost",
+  "item_revenue",
+  "items_sold",
+  "late_delivery_rate",
+  "order_count",
+  "repeat_customer_count",
+  "revenue"
+ ]
+}

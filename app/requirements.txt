@@ -1,0 +1,15 @@
+# Dependencies for the Streamlit app only.
+#
+# Streamlit Community Cloud looks in the entrypoint file's directory before the
+# repository root and installs the first dependency file it finds, so this file
+# is what gets installed and the project's own requirements.txt is ignored.
+# That is deliberate. The app calls no model and builds nothing, so it has no
+# business making the deploy install dbt or the Gemini SDK.
+#
+# duckdb is here because eval/ imports it at module load even on paths that
+# never open a database. The app itself never opens one.
+
+streamlit>=1.40
+PyYAML>=6.0
+sqlglot>=25.0
+duckdb>=1.0
