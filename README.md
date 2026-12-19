@@ -64,28 +64,41 @@ layer as well.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/benchmark-by-category-dark.png">
-  <img alt="Share of questions answered correctly by category. Time series: schema-only 2 of 10, semantic layer 6 of 10. Multi-table joins: 7 of 15 against 9 of 15. Ambiguous: 7 of 10 against 8 of 10. Unanswerable: 10 of 10 in both. Simple aggregates: 15 of 15 against 14 of 15. Overall 41 of 60 against 47 of 60." src="docs/img/benchmark-by-category-light.png">
+  <img alt="Share of questions answered correctly by category. Multi-table joins: schema-only 8 of 15, semantic layer 12 of 15. Time series: 3 of 10 against 6 of 10. Simple aggregates: 14 of 15 against 15 of 15. Ambiguous: 6 of 10 against 7 of 10. Unanswerable: 10 of 10 in both. Overall 41 of 60 against 50 of 60." src="docs/img/benchmark-by-category-light.png">
 </picture>
 
 | Category | Schema only | Semantic layer | Change |
 |---|---:|---:|---:|
-| Time series | 2/10 | 6/10 | +4 |
-| Multi-table joins | 7/15 | 9/15 | +2 |
-| Ambiguous (should clarify) | 7/10 | 8/10 | +1 |
+| Multi-table joins | 8/15 | 12/15 | +4 |
+| Time series | 3/10 | 6/10 | +3 |
+| Simple aggregates | 14/15 | 15/15 | +1 |
+| Ambiguous (should clarify) | 6/10 | 7/10 | +1 |
 | Unanswerable (should refuse) | 10/10 | 10/10 | 0 |
-| Simple aggregates | 15/15 | 14/15 | −1 |
-| **Overall** | **41/60, 68.3%** | **47/60, 78.3%** | **+10.0 points** |
+| **Overall** | **41/60, 68.3%** | **50/60, 83.3%** | **+15.0 points** |
 
-The noise floor measured below is one question, so not every row here is a result. Time series
-(+4) and the overall figure (+6 questions) are clearly outside it. Multi-table joins (+2) is
-marginal. Ambiguous (+1) and simple aggregates (−1) are one question each and should be read as
-no measured difference.
+The noise floor measured below is one question, so not every row here is a result. Multi-table
+joins (+4) and time series (+3) are clearly outside it, and so is the overall figure (+9
+questions). Simple aggregates and ambiguous are one question each and should be read as no
+measured difference. Unanswerable did not move.
 
-`gemini-3.1-flash-lite`, Google AI Studio free tier, November 2026. Both runs used the same
-prompt version, before the prompt change described in *What was learned*. Scored by executing
-both the agent's SQL and the verified SQL and comparing the results, not the query text.
+There is direct evidence for that caution in the control itself. Run a month apart it scored 41
+of 60 both times, and four of its five category rows still moved by a question: time series 2 to
+3, multi-table joins 7 to 8, simple aggregates 15 to 14, ambiguous 7 to 6. An identical total
+with four rows shifting underneath it is what per-category noise looks like, measured in the one
+condition where the right answer was already known.
 
-### Is ten points real? The noise floor, measured
+`gemini-3.1-flash-lite`, Google AI Studio free tier, December 2026. Both runs were made on the
+same day from the same code with the model pinned, and every record carries a fingerprint of the
+prompt it was actually asked with: `ec7cc6d759af` for schema-only, `637f4b6d3657` for the
+semantic layer. Scored by executing both the agent's SQL and the verified SQL and comparing the
+results, not the query text.
+
+An earlier pair measured +6 rather than +9. Its schema arm scored the same 41 of 60; its semantic
+arm scored 47 of 60 on a prompt that has since been corrected. The control reproducing exactly a
+month later is the reason to trust the harness, and the semantic arm moving is the prompt fix
+showing up in the numbers.
+
+### Is fifteen points real? The noise floor, measured
 
 A gap between two runs means nothing until you know how far two *identical* runs drift. So the
 same model was run twice on the same questions with the same prompt:
@@ -100,12 +113,12 @@ floor is one question. That decides what can be claimed:
 
 | Claim | Gap | Verdict |
 |---|---:|---|
-| The semantic layer beats schema-only | 6 questions | **Holds.** Six times the noise floor |
-| `gemini-3.5-flash-lite` is weaker than `3.1-flash-lite` | 5 questions | **Holds, cautiously.** Five times the noise floor, but 3.5 ran once |
+| The semantic layer beats schema-only | 9 questions | **Holds.** Nine times the noise floor |
+| `gemini-3.5-flash-lite` is weaker than `3.1-flash-lite` | 5 questions | **Holds.** Five times the noise floor, and now measured twice |
 | Listing every column in the prompt helped | 2 questions | **Marginal.** Twice the noise floor, measured once |
 
 > [!IMPORTANT]
-> Two identical runs of the same model agreed on 59 of 60 questions. A 6-question gap is six
+> Two identical runs of the same model agreed on 59 of 60 questions. A 9-question gap is nine
 > times that; a 2-question gap is not a result.
 
 One pair of runs is one measurement of the noise, not the last word on it. Four categories did not move

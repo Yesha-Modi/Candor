@@ -125,8 +125,8 @@ def archived_names() -> set[str]:
     """Display names of runs that live under results/archive/.
 
     `load_runs` reaches these because it uses rglob, and it should: the
-    README's headline comparison rests on one of them, the Session 10 run
-    archived as `..._prefix.jsonl` when Session 11 corrected the prompt. The
+    README's headline comparison rests on one of them, the early run
+    archived as `..._prefix.jsonl` when the prompt was later corrected. The
     file is superseded, the number it produced is still published, and both
     facts have to be visible at once.
 
@@ -151,8 +151,8 @@ def load_everything() -> tuple[dict, dict]:
 
     load_runs is imported rather than reimplemented. These files are
     append-only, so a question asked twice appears twice and only the last
-    record counts. Session 17 is the reason that rule lives in one place: two
-    tools that each had their own idea of which record to pick produced two
+    record counts. That rule lives in one place for a reason: two tools that
+    each had their own idea of which record to pick once produced two
     different answers, and the published one was wrong for a week.
     """
     return load_runs(None)
@@ -217,7 +217,7 @@ def page_guard() -> None:
         help="The agent names the metrics it believes it computed. The guard "
              "checks that claim against the SQL and reports a mismatch "
              "without blocking, because the one rule that blocked on it "
-             "refused a correct answer in Session 18.",
+             "once refused a correct answer.",
     )
 
     if not sql.strip():
@@ -399,7 +399,7 @@ def page_results() -> None:
         "them. Archived describes only where the file sits. It is not a claim "
         "about which runs were asked with the same prompt, which these files "
         "do not record: that is what the fingerprint column is for, and why "
-        "every run predating Session 17 reads unrecorded."
+        "a run made before the benchmark began stamping reads unrecorded."
     )
     st.caption(
         "A run marked partial stopped before the end of the question set, so "
@@ -411,10 +411,11 @@ def page_results() -> None:
     st.caption(
         "The fingerprint is a hash of the prompt and the response schema a run "
         "was asked with, so two runs carrying different ones were not asked "
-        "the same thing. Every run here reads `unrecorded` because the "
-        "benchmark only began stamping it in Session 17 and all of these "
-        "predate that. It is a gap in the record rather than a disagreement "
-        "between them, and the next run will carry one."
+        "the same thing. A matching one does not by itself make two runs "
+        "comparable: the model is not in the hash, because the model is not "
+        "something the model is shown, so comparable means a shared "
+        "fingerprint and the same model. A run reading `unrecorded` was made "
+        "before the benchmark began stamping it."
     )
 
     charts = sorted(IMG_DIR.glob("*.png")) if IMG_DIR.exists() else []

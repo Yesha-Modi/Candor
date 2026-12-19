@@ -44,14 +44,21 @@ OUT = PROJECT_ROOT / "docs" / "img"
 
 # One line per chart: which committed file feeds it.
 SOURCES = {
-    # The headline comparison: same day, same prompt version, same gold file.
-    "schema": RESULTS / "schema_gemini_gemini-3.1-flash-lite.jsonl",
-    "semantic": RESULTS / "archive" / "semantic_gemini_gemini-3.1-flash-lite_prefix.jsonl",
-    # The noise floor: the same model and prompt, run twice.
+    # The headline comparison: same day, same code, model pinned, and each
+    # file stamped with the prompt it actually saw. This replaced the
+    # earlier pair, whose semantic arm predated a prompt fix and could only be
+    # dated by reading commit messages. Both files below are fingerprinted.
+    "schema": RESULTS / "schema_gemini_gemini-3.1-flash-lite_s22.jsonl",
+    "semantic": RESULTS / "semantic_gemini_gemini-3.1-flash-lite_s22.jsonl",
+    # The noise floor: the same model and prompt, run twice. These two predate
+    # fingerprinting, so the files do not record their prompt version. The
+    # fingerprinted semantic run scored 50/60, landing inside this pair, and
+    # that is the evidence they share the current prompt rather than a commit
+    # date.
     "run1": RESULTS / "semantic_gemini_gemini-3.1-flash-lite.jsonl",
     "run2": RESULTS / "semantic_gemini_gemini-3.1-flash-lite_run2.jsonl",
-    # The failure taxonomy: the agent as it currently stands.
-    "taxonomy": RESULTS / "semantic_gemini_gemini-3.1-flash-lite.jsonl",
+    # The failure taxonomy: the agent as it currently stands, now literally so.
+    "taxonomy": RESULTS / "semantic_gemini_gemini-3.1-flash-lite_s22.jsonl",
 }
 
 # ---------------------------------------------------------------- the look
