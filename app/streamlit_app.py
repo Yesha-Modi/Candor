@@ -338,6 +338,14 @@ def page_results() -> None:
         "the records the way a hand-written table can."
     )
 
+    # A run that did not reach every gold question is not comparable with one
+    # that did, and the abandoned hydrogen run makes that concrete: it stopped
+    # after 17 questions and scored 15 of them, which is the highest percentage
+    # on this page and means nothing. Showing the denominator next to the
+    # percentage is enough to make that obvious, and the denominator is counted
+    # from the gold file rather than declared, so it cannot go stale.
+    expected_total = len(load_gold())
+
     table = []
     for run_name, records in runs.items():
         verdicts = [r.get("verdict", "") for r in records.values()]
@@ -346,7 +354,8 @@ def page_results() -> None:
         lines, questions, fingerprint = shape[run_name]
         table.append({
             "run": run_name,
-            "questions": questions,
+            "covers": f"{questions} of {expected_total}"
+                      + ("" if questions == expected_total else "  (partial)"),
             "scored": len(scored),
             "correct": len(correct),
             "correct %": round(100 * len(correct) / len(scored), 1) if scored else 0.0,
@@ -356,12 +365,19 @@ def page_results() -> None:
     st.dataframe(sorted(table, key=lambda r: r["run"]),
                  width="stretch", hide_index=True)
     st.caption(
-        "A file holding more lines than questions is not a problem. The files "
-        "are append-only, so a question asked twice is kept twice and the "
-        "later record is the one that counts. The fingerprint is a hash of the "
-        "prompt and the response schema the run was asked with. Two runs that "
-        "do not share one were not asked the same thing and should not be "
-        "compared."
+        "A run marked partial stopped before the end of the question set, so "
+        "its percentage is not comparable with the rest. A file holding more "
+        "lines than it covers questions is not a problem: the files are "
+        "append-only, so a question asked twice is kept twice and the later "
+        "record is the one that counts."
+    )
+    st.caption(
+        "The fingerprint is a hash of the prompt and the response schema a run "
+        "was asked with, so two runs carrying different ones were not asked "
+        "the same thing. Every run here reads `unrecorded` because the "
+        "benchmark only began stamping it in Session 17 and all of these "
+        "predate that. It is a gap in the record rather than a disagreement "
+        "between them, and the next run will carry one."
     )
 
     charts = sorted(IMG_DIR.glob("*.png")) if IMG_DIR.exists() else []
