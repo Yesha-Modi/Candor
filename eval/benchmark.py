@@ -271,7 +271,7 @@ def main() -> None:
     # files whether two runs were the same condition. Session 17 found the
     # published noise floor and the files on disk disagreeing, with nothing
     # recorded that could settle it.
-    fingerprint = prompt_fingerprint(layer)
+    fingerprint = prompt_fingerprint(layer, args.mode)
     print(f"prompt fingerprint: {fingerprint}")
 
     con = duckdb.connect(str(DB_PATH), read_only=True)

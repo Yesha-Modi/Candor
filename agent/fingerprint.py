@@ -14,10 +14,26 @@ tell which prompt produced which.
 So this fingerprints the prompt. Everything the model sees is covered:
 
   the prompt template        agent/prompt.py, through build_prompt
+  the mode                   semantic or schema, which selects between two
+                             prompts differing by about 10,000 characters
   the semantic layer         semantic/semantic_layer.yaml, rendered into it
   the schema listing         read from the database at prompt-build time
   the response schema        agent/schema.py's field descriptions, which are
                              sent as response_json_schema
+
+Session 22 added the mode, and it was not a refinement. Until then this
+function called build_prompt without one, so it always described the semantic
+prompt, and benchmark.py stamped that value on schema-mode runs as well. The
+control and the treatment, the two arms the headline result compares, carried
+identical fingerprints while seeing entirely different prompts. The one
+sentence below that mattered most, that two runs sharing a fingerprint saw the
+same prompt, was false for precisely the pair it needed to be true for.
+
+The mode is passed to build_prompt rather than hashed alongside it, which is
+deliberate. Hashing it as a separate part would change the semantic
+fingerprint, and that value is published in the README. Passing it through
+leaves semantic untouched, because semantic was always the default, and gives
+schema the distinct fingerprint it should have had from the start.
 
 A fixed placeholder stands in for the question, so the fingerprint describes
 the condition rather than the question. Two runs with the same fingerprint saw
@@ -36,7 +52,7 @@ import json
 PLACEHOLDER = "__fingerprint_probe__"
 
 
-def prompt_fingerprint(layer: dict) -> str:
+def prompt_fingerprint(layer: dict, mode: str = "semantic") -> str:
     """12 hex characters identifying the prompt, the layer and the schema.
 
     Short enough to print in a table and long enough that two different
@@ -44,7 +60,7 @@ def prompt_fingerprint(layer: dict) -> str:
     """
     from agent.prompt import build_prompt
 
-    parts = [build_prompt(PLACEHOLDER, layer)]
+    parts = [build_prompt(PLACEHOLDER, layer, mode=mode)]
 
     # The response schema is prompt text too: its field descriptions are sent
     # to the model as response_json_schema, which the provider builds with
@@ -73,7 +89,8 @@ def main() -> None:
     from agent.prompt import load_layer
 
     layer = load_layer()
-    print(prompt_fingerprint(layer))
+    for mode in ("semantic", "schema"):
+        print(f"{mode:9s} {prompt_fingerprint(layer, mode)}")
 
 
 if __name__ == "__main__":
