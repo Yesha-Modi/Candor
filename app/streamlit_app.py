@@ -46,12 +46,13 @@ import streamlit as st
 import yaml
 
 from agent.guard import validate_sql
-from eval.compare import CORRECT, NOT_SCORED
+from eval.compare import CORRECT, NOT_SCORED, short_name
 from eval.decisions import load_runs
 from eval.run_gold import load_questions
 from eval.taxonomy import classify
 from src.config import PROJECT_ROOT
 
+RESULTS_DIR = PROJECT_ROOT / "results"
 CONTEXT_PATH = PROJECT_ROOT / "app" / "guard_context.json"
 LAYER_PATH = PROJECT_ROOT / "semantic" / "semantic_layer.yaml"
 IMG_DIR = PROJECT_ROOT / "docs" / "img"
@@ -119,6 +120,30 @@ def load_layer() -> dict:
 def load_gold() -> dict[str, dict]:
     return {q["id"]: q for q in load_questions()}
 
+@st.cache_data
+def archived_names() -> set[str]:
+    """Display names of runs that live under results/archive/.
+
+    `load_runs` reaches these because it uses rglob, and it should: the
+    README's headline comparison rests on one of them, the Session 10 run
+    archived as `..._prefix.jsonl` when Session 11 corrected the prompt. The
+    file is superseded, the number it produced is still published, and both
+    facts have to be visible at once.
+
+    The alternative, hiding the archive, would quietly remove the run the
+    published 47/60 came from. Labelling is the honest version. The same
+    `short_name` is used here as in `load_runs`, so the labels line up rather
+    than being matched by eye.
+    """
+    archive = RESULTS_DIR / "archive"
+    if not archive.exists():
+        return set()
+    return {short_name(path.stem) for path in archive.rglob("*.jsonl")}
+
+
+def is_archived(run_name: str) -> bool:
+    """`load_runs` appends the file stem when two files shorten to one name."""
+    return run_name.split(" [")[0] in archived_names()
 
 @st.cache_data
 def load_everything() -> tuple[dict, dict]:
@@ -256,6 +281,7 @@ def page_record() -> None:
             rows.append({
                 "id": qid,
                 "run": run_name,
+                "status": "archived" if is_archived(run_name) else "current",
                 "category": record.get("category", ""),
                 "expected": record.get("expected", ""),
                 "decision": record.get("decision", ""),
@@ -299,7 +325,8 @@ def page_record() -> None:
         if not record:
             continue
         verdict = record.get("verdict", "")
-        st.markdown(f"#### {run_name}")
+        st.markdown(f"#### {run_name}"
+                    + ("  `archived`" if is_archived(run_name) else ""))
         left, right = st.columns([1, 3])
         left.metric("decision", record.get("decision", "?"))
         right.markdown(
@@ -354,6 +381,7 @@ def page_results() -> None:
         lines, questions, fingerprint = shape[run_name]
         table.append({
             "run": run_name,
+            "status": "archived" if is_archived(run_name) else "current",
             "covers": f"{questions} of {expected_total}"
                       + ("" if questions == expected_total else "  (partial)"),
             "scored": len(scored),
@@ -364,6 +392,15 @@ def page_results() -> None:
         })
     st.dataframe(sorted(table, key=lambda r: r["run"]),
                  width="stretch", hide_index=True)
+    st.caption(
+        "A run marked archived lives in `results/archive/`, where a file goes "
+        "when a later session supersedes it. These are shown rather than "
+        "hidden, because the README's headline 47 of 60 was measured on one of "
+        "them. Archived describes only where the file sits. It is not a claim "
+        "about which runs were asked with the same prompt, which these files "
+        "do not record: that is what the fingerprint column is for, and why "
+        "every run predating Session 17 reads unrecorded."
+    )
     st.caption(
         "A run marked partial stopped before the end of the question set, so "
         "its percentage is not comparable with the rest. A file holding more "
