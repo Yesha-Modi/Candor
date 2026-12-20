@@ -230,8 +230,8 @@ def metric_claim_notes(sql: str, metrics_used, layer: dict,
                        ) -> tuple[list[str], list[str]]:
     """Does the SQL compute the metrics the agent says it computed?
 
-    The agent reports `metrics_used` alongside its SQL. Session 17 found a
-    query asked for average order value that returned
+    The agent reports `metrics_used` alongside its SQL. The recorded answers
+    hold a query asked for average order value that returned
 
         round(avg(item_price), 2) AS average_order_value_by_category
 
@@ -244,9 +244,9 @@ def metric_claim_notes(sql: str, metrics_used, layer: dict,
     confident each one is:
 
     NOTHING HERE BLOCKS ANY MORE, and that is a finding rather than a
-    retreat. Session 18 made a substantive mismatch a blocking error on the
-    strength of one real catch. Session 19 ran it over the 208 recorded
-    answers that are known to be correct and it refused one of them:
+    retreat. A substantive mismatch was once a blocking error, made so on
+    the strength of one real catch. Run over the 208 recorded answers that
+    are known to be correct, it refused one of them:
 
         prefix / Q025 / value_mismatch  claims freight_cost, computes
                                         item-level freight -> WRONG answer
@@ -386,10 +386,10 @@ IDEMPOTENT_AGGREGATES = {"MIN", "MAX", "ANY_VALUE", "ARBITRARY", "BOOL_OR",
 def counted_tables_from_claims(metrics_used, layer: dict) -> set[str]:
     """Tables whose rows the answer claims to be counting.
 
-    Session 16 exempted a bare `count(*)` from the fan-out rule, and wrote
-    down why: `count(*)` over an orders-to-items join is how you correctly
+    A bare `count(*)` is exempt from the fan-out rule, for a reason worth
+    writing down: `count(*)` over an orders-to-items join is how you correctly
     count line items, and it is also how you wrongly count orders, and nothing
-    in the SQL says which was meant. Session 17 then found the wrong one in
+    in the SQL says which was meant. The wrong one then turned up in
     the wild, a late delivery rate built from `count(*) filter (where is_late)
     / count(*)` over that join, which is item-weighted and presented as an
     order rate.

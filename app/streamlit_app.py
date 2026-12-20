@@ -2,9 +2,9 @@
 
     streamlit run app/streamlit_app.py
 
-Twenty sessions of evidence sit in this repository as JSONL files and Python
-modules. Reading it the way it is written takes a clone, a Python install, an
-API key and an afternoon. Almost nobody is going to do that, which means the
+Every benchmark run this project has made sits in this repository as JSONL
+files and Python modules. Reading it the way it is written takes a clone, a
+Python install, an API key and an afternoon. Almost nobody is going to do that, which means the
 work is effectively invisible.
 
 This app makes it visible without asking for any of those things. It calls no
@@ -394,7 +394,7 @@ def page_results() -> None:
                  width="stretch", hide_index=True)
     st.caption(
         "A run marked archived lives in `results/archive/`, where a file goes "
-        "when a later session supersedes it. These are shown rather than "
+        "when a later run supersedes it. These are shown rather than "
         "hidden, because the README's headline 47 of 60 was measured on one of "
         "them. Archived describes only where the file sits. It is not a claim "
         "about which runs were asked with the same prompt, which these files "

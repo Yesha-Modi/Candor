@@ -175,7 +175,7 @@ def main() -> None:
     print()
     print("METRIC CLAIMS  (does the SQL compute what the answer says it did)")
     print("  Reported, never blocking. On the recorded answers this rule is")
-    print("  right about half the time: see Session 19.")
+    print("  right about half the time.")
     # Every run ever recorded carries metrics_used, so this reads back over
     # all of them. No API calls: the claim and the SQL are both already on
     # disk, and nobody has ever compared them.

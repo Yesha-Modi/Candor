@@ -86,7 +86,7 @@ def compare(gold_df, agent_df, ordered: bool = False) -> tuple[str, str]:
 def label_quality(agent_df, metrics_used: list[str]) -> tuple[str, str]:
     """Judge the column labels, separately from the numbers.
 
-    Both cases below were found by hand in Session 8 and Session 9. Automating
+    Both cases below were found by hand, one after the other. Automating
     them is the only way they get counted rather than remembered.
     """
     problems = []

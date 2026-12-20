@@ -238,9 +238,9 @@ MUST_PASS_CLAIMS = [
      "SELECT count(*) FROM marts.fct_orders o JOIN marts.dim_customers c "
      "ON o.customer_key = c.customer_key",
      ["order_count"]),
-    # Session 18 made these three blocking errors. Session 19 ran that rule
-    # over the 208 recorded answers that are known to be correct and it
-    # refused one of them, so they warn now. The mismatch they describe is
+    # These three were blocking errors once. Run over the 208 recorded
+    # answers that are known to be correct, that rule refused one of them,
+    # so they warn instead now. The mismatch they describe is
     # real and is reported by eval/check_on_record.py; it is not reliable
     # enough to refuse an answer over.
     ("a mismatched claim on SQL that computes something else: warns, never blocks",
@@ -264,7 +264,7 @@ MUST_PASS_CLAIMS = [
 ]
 
 MUST_FAIL_CLAIMS = [
-    # The gap Session 16 documented and Session 17 then found in the wild.
+    # The gap documented with the count(*) exemption, then found in the wild.
     ("count(*) over the item join while claiming to count orders",
      "SELECT count(*) " "FROM marts.fct_orders AS o JOIN marts.fct_order_items AS i "
      "ON o.order_key = i.order_key",

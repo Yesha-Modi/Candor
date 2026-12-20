@@ -151,8 +151,8 @@ def score_one(question: dict, response, con, allowed: set[str],
         "metrics_used": response.metrics_used,
         "shape_problems": validate_shape(response),
         "sql": response.sql,
-        # What the agent said, not just what it decided. Session 17 tried to
-        # judge whether a refusal was reasonable and could not: the files
+        # What the agent said, not just what it decided. An attempt to judge
+        # whether a refusal was reasonable once failed outright: the files
         # recorded that a question was refused and threw away the reason. A
         # decision without its reason can be counted and cannot be reviewed.
         "clarifying_question": response.clarifying_question,
@@ -268,8 +268,8 @@ def main() -> None:
 
     # Stamped into every record. A noise floor is the drift between two runs
     # of the SAME prompt, and without this there is no way to tell from the
-    # files whether two runs were the same condition. Session 17 found the
-    # published noise floor and the files on disk disagreeing, with nothing
+    # files whether two runs were the same condition. The published noise
+    # floor and the files on disk were once found disagreeing, with nothing
     # recorded that could settle it.
     fingerprint = prompt_fingerprint(layer, args.mode)
     print(f"prompt fingerprint: {fingerprint}")

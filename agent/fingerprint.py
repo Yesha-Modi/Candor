@@ -6,10 +6,10 @@ A noise floor is the drift between two runs of the *same* prompt. The whole
 claim that a 6-question gap means something rests on that word, and until now
 nothing in the result files recorded which prompt a run used. Two files could
 be compared as a same-prompt pair months apart, after the prompt had changed
-twice, and nothing would say so. That is not a hypothetical: Session 11 lost
-three findings to a run that resumed a finished file, and Session 17 found the
-published noise floor and the current result files disagreeing with no way to
-tell which prompt produced which.
+twice, and nothing would say so. That is not a hypothetical: three findings
+were once lost to a run that resumed a finished file, and the published noise
+floor and the current result files were later found disagreeing with no way
+to tell which prompt produced which.
 
 So this fingerprints the prompt. Everything the model sees is covered:
 
@@ -21,7 +21,7 @@ So this fingerprints the prompt. Everything the model sees is covered:
   the response schema        agent/schema.py's field descriptions, which are
                              sent as response_json_schema
 
-Session 22 added the mode, and it was not a refinement. Until then this
+The mode was added later, and it was not a refinement. Until then this
 function called build_prompt without one, so it always described the semantic
 prompt, and benchmark.py stamped that value on schema-mode runs as well. The
 control and the treatment, the two arms the headline result compares, carried
