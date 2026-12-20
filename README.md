@@ -64,15 +64,15 @@ layer as well.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/benchmark-by-category-dark.png">
-  <img alt="Share of questions answered correctly by category. Multi-table joins: schema-only 8 of 15, semantic layer 12 of 15. Time series: 3 of 10 against 6 of 10. Simple aggregates: 14 of 15 against 15 of 15. Ambiguous: 6 of 10 against 7 of 10. Unanswerable: 10 of 10 in both. Overall 41 of 60 against 50 of 60." src="docs/img/benchmark-by-category-light.png">
+  <img alt="Share of questions answered correctly by category. Multi-table joins: schema-only 8 of 15, semantic layer 12 of 15. Time series: 3 of 10 against 6 of 10. Ambiguous: 6 of 10 against 7 of 10. Simple aggregates: 14 of 15 against 15 of 15. Unanswerable: 10 of 10 in both. Overall 41 of 60 against 50 of 60." src="docs/img/benchmark-by-category-light.png">
 </picture>
 
 | Category | Schema only | Semantic layer | Change |
 |---|---:|---:|---:|
 | Multi-table joins | 8/15 | 12/15 | +4 |
 | Time series | 3/10 | 6/10 | +3 |
-| Simple aggregates | 14/15 | 15/15 | +1 |
 | Ambiguous (should clarify) | 6/10 | 7/10 | +1 |
+| Simple aggregates | 14/15 | 15/15 | +1 |
 | Unanswerable (should refuse) | 10/10 | 10/10 | 0 |
 | **Overall** | **41/60, 68.3%** | **50/60, 83.3%** | **+15.0 points** |
 

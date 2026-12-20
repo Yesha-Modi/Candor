@@ -221,10 +221,20 @@ def chart_benchmark(mode: str) -> Path:
         n, total = d.get(c, (0, 0))
         return 100 * n / total if total else 0
 
-    # Ordered by the size of the gap: the chart is about where the semantic
-    # layer helps, so the largest effect reads first.
+    def gained(c):
+        return semantic.get(c, (0, 0))[0] - schema.get(c, (0, 0))[0]
+
+    # Ordered by questions gained, largest first, because every other number
+    # in the README is counted in questions: the noise floor, the claims
+    # table, the change column beside this chart.
+    #
+    # The obvious alternative, sorting by the percentage-point gap the bars
+    # actually draw, is what this did until the two keys disagreed. Categories
+    # are different sizes, so 3 of 10 is a wider bar gap than 4 of 15 while
+    # being the smaller gain, and the chart ended up ordered one way with the
+    # table beneath it ordered the other. One list, one order.
     cats = [c for c in CATEGORY_ORDER if c in schema or c in semantic]
-    cats.sort(key=lambda c: (-(pct(semantic, c) - pct(schema, c)), c))
+    cats.sort(key=lambda c: (-gained(c), c))
 
     fig, ax = plt.subplots(figsize=(8, 4.6), dpi=DPI)
     fig.patch.set_facecolor(t["surface"])
