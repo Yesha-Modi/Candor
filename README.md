@@ -17,8 +17,8 @@ it. Or a clarifying question. Or a refusal with the reason.
 </p>
 
 **[Paste a query and watch it get refused.](https://yesha-candor.streamlit.app/)** The guard runs
-in your browser with no install and no API key. The same app lists all 437 answers the agent has
-given across eight runs, failures included, each one re-checked against the current guard.
+in your browser with no install and no API key. The same app lists all 677 answers the agent has
+given across twelve runs, failures included, each one re-checked against the current guard.
 
 ---
 
@@ -509,7 +509,6 @@ candor/
   README currently reports only the score.
 - **Repeat every condition three times** and report ranges, so per-category differences can be
   claimed rather than only the overall one.
-- **An interface** in front of the command line.
 
 ---
 
